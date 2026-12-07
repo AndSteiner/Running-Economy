@@ -474,6 +474,8 @@
   .saved-route .sr-name{display:block;font-weight:650;font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .saved-route .sr-sub{display:block;font-size:.78rem;color:var(--muted);font-variant-numeric:tabular-nums;}
   .save-row{display:flex;gap:8px;margin-top:14px;}
+  .garmin-steps{margin:12px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:10px;font-size:.9rem;}
+  .garmin-steps li::marker{color:var(--accent);font-weight:700;}
   .save-row input{flex:1;min-width:0;}
 
   .app-footer{text-align:center;color:var(--muted);font-size:.76rem;margin:18px 0 4px;}
@@ -825,6 +827,7 @@
           <button class="btn secondary small" id="routeLoopBtn">Back to start</button>
           <button class="btn secondary small" id="routeOutBackBtn">Out &amp; back</button>
           <button class="btn secondary small" id="routeGpxBtn">Export GPX</button>
+          <button class="btn small" id="routeGarminBtn">Send to Garmin</button>
         </div>
         <div class="save-row">
           <input type="text" id="routeNameInput" placeholder="Route name" maxlength="60" autocomplete="off">
@@ -979,6 +982,29 @@
   </div>
 </div>
 
+<!-- ================= SEND TO GARMIN SHEET ================= -->
+<div class="sheet-overlay" id="garminSheet" role="dialog" aria-modal="true" aria-labelledby="garminTitle">
+  <div class="sheet">
+    <div class="sheet-grabber"></div>
+    <div class="sheet-head">
+      <h2 id="garminTitle">Send to your Garmin</h2>
+      <button class="icon-btn" data-close-sheet aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="card">
+      <p class="sub" style="margin:0 0 4px;">The route was saved as <b id="garminFileName" style="color:var(--text)"></b>.</p>
+      <ol class="garmin-steps">
+        <li>Open the file: tap the download notification, or find it in your <b>Files</b> app under Downloads.</li>
+        <li>Choose <b>Connect</b> (Garmin Connect) to open it, pick <b>Running</b> and save it as a course.</li>
+        <li>In the course, tap <b>Send to Device</b>. It's on your watch after the next sync, under Navigation → Courses.</li>
+      </ol>
+      <div class="actions-row">
+        <button class="btn secondary small" id="garminAgainBtn">Download again</button>
+      </div>
+      <p class="hint">If Garmin Connect doesn't show the course, import the file on connect.garmin.com instead: Training &amp; Planning → Courses → Import.</p>
+    </div>
+  </div>
+</div>
+
 <!-- ================= CHART SETTINGS SHEET ================= -->
 <div class="sheet-overlay" id="chartSettingsModal" role="dialog" aria-modal="true" aria-labelledby="chartSettingsTitle">
   <div class="sheet">
@@ -1017,7 +1043,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-07.19";
+const APP_VERSION = "2026-12-07.20";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -2763,6 +2789,7 @@ function drawRoute(){
   document.getElementById("routeLoopBtn").disabled = n < 2;
   document.getElementById("routeOutBackBtn").disabled = n < 2;
   document.getElementById("routeGpxBtn").disabled = n < 2;
+  document.getElementById("routeGarminBtn").disabled = n < 2;
   document.getElementById("routeSaveBtn").disabled = n < 2;
   const loaded = route.loadedId && data.routes.find(r => r.id === route.loadedId);
   document.getElementById("routeTitle").textContent = loaded ? loaded.name : "New route";
@@ -2883,11 +2910,12 @@ function renderSavedRoutes(){
   box.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => deleteSavedRoute(b.dataset.del)));
 }
 
-function exportRouteGpx(){
-  if(route.waypoints.length < 2) return;
-  const name = document.getElementById("routeNameInput").value.trim() || "Running Economy route";
-  const pts = routeCoords().map(([lat, lng]) => `      <trkpt lat="${lat}" lon="${lng}"></trkpt>`).join("\n");
-  const gpx = `<?xml version="1.0" encoding="UTF-8"?>
+// The current route as a GPX track: {name, fileName, text}.
+function buildRouteGpx(){
+  const coords = routeCoords();
+  const name = document.getElementById("routeNameInput").value.trim() || `Run ${formatKm(coordsKm(coords), 1)} km`;
+  const pts = coords.map(([lat, lng]) => `      <trkpt lat="${lat}" lon="${lng}"></trkpt>`).join("\n");
+  const text = `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="Running Economy" xmlns="http://www.topografix.com/GPX/1/1">
   <metadata><name>${escapeRouteText(name)}</name></metadata>
   <trk>
@@ -2899,20 +2927,55 @@ ${pts}
   </trk>
 </gpx>
 `;
-  const blob = new Blob([gpx], {type: "application/gpx+xml"});
+  const fileName = (name.replace(/,/g, ".").replace(/[^\p{L}\p{N} _.-]/gu, "").trim() || "route") + ".gpx";
+  return {name, fileName, text};
+}
+
+function downloadGpx(gpx){
+  const blob = new Blob([gpx.text], {type: "application/gpx+xml"});
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = (name.replace(/[^\p{L}\p{N} _.-]/gu, "").trim() || "route") + ".gpx";
+  a.download = gpx.fileName;
   document.body.appendChild(a);
   a.click();
   a.remove();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function exportRouteGpx(){
+  if(route.waypoints.length < 2) return;
+  downloadGpx(buildRouteGpx());
+}
+
+// Hands the route to Garmin Connect. Where the browser can share GPX files
+// (e.g. Safari on iPhone) the share menu opens with the file, so Connect can
+// be picked directly. Chrome on Android doesn't allow sharing GPX files, so
+// there the file is downloaded and a short guide explains how to open it in
+// Garmin Connect and send it to the watch.
+async function sendRouteToGarmin(){
+  if(route.waypoints.length < 2) return;
+  if(route.segments.some(s => s.pending)){ setRouteStatus("Wait for the route to finish loading", 2500); return; }
+  const gpx = buildRouteGpx();
+  let file = null;
+  try{ file = new File([gpx.text], gpx.fileName, {type: "application/gpx+xml"}); }catch(e){}
+  if(file && navigator.canShare && navigator.canShare({files: [file]})){
+    try{
+      await navigator.share({files: [file], title: gpx.name});
+      return;
+    }catch(e){
+      if(e.name === "AbortError") return; // closed the share menu
+    }
+  }
+  downloadGpx(gpx);
+  document.getElementById("garminFileName").textContent = gpx.fileName;
+  document.getElementById("garminAgainBtn").onclick = () => downloadGpx(gpx);
+  openSheet("garminSheet");
 }
 
 /* ---------- Route generator ----------
    Builds a route of roughly the asked length from a start point. A loop goes
-   through three points on a circle that passes through the start; an out &
+   through five points on a circle that passes through the start; an out &
    back goes to one point and returns the same way. The size is adjusted a few
    times against the real path distance until it is within ~4% of the target. */
 const GEN_KM_KEY = "lobeokonomi-gen-km";
@@ -3220,6 +3283,7 @@ document.getElementById("routeLocateBtn").addEventListener("click", () => { if(r
 document.getElementById("routeLoopBtn").addEventListener("click", loopToStart);
 document.getElementById("routeOutBackBtn").addEventListener("click", outAndBack);
 document.getElementById("routeGpxBtn").addEventListener("click", exportRouteGpx);
+document.getElementById("routeGarminBtn").addEventListener("click", sendRouteToGarmin);
 document.getElementById("routeSaveBtn").addEventListener("click", saveCurrentRoute);
 document.getElementById("routeNameInput").addEventListener("keydown", e => { if(e.key === "Enter") saveCurrentRoute(); });
 document.querySelectorAll("#routeModeSeg [data-mode]").forEach(b => b.addEventListener("click", () => {
