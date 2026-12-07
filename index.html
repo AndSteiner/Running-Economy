@@ -475,6 +475,13 @@
   .saved-route .sr-name{display:block;font-weight:650;font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .saved-route .sr-sub{display:block;font-size:.78rem;color:var(--muted);font-variant-numeric:tabular-nums;}
   .save-row{display:flex;gap:8px;margin-top:14px;}
+  .dir-row{display:flex;align-items:center;gap:14px;margin-top:16px;}
+  .dir-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;}
+  .dir-value{font-size:1.05rem;font-weight:700;}
+  .dir-grid{display:grid;grid-template-columns:repeat(3,40px);grid-template-rows:repeat(3,34px);gap:4px;padding:4px;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);}
+  .dir-grid button{border:none;background:none;color:var(--muted);border-radius:8px;font:700 .74rem/1 var(--font);cursor:pointer;padding:0;}
+  .dir-grid button.any{font-size:.66rem;}
+  .dir-grid button.active{background:color-mix(in srgb, var(--accent) 20%, transparent);color:var(--accent);}
   .stops-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:16px 0 6px;}
   .field-label{font-size:.78rem;font-weight:600;color:var(--muted);}
   .field-label .unit{font-weight:500;opacity:.75;}
@@ -830,6 +837,24 @@
           <button class="chip" data-km="15">15 km</button>
           <button class="chip" data-km="21.1">21,1 km</button>
         </div>
+        <div class="dir-row">
+          <div class="dir-text">
+            <span class="field-label">Direction</span>
+            <span class="dir-value" id="genDirLabel">Any</span>
+            <small class="sub" style="margin:0;">Which way the route heads from the start.</small>
+          </div>
+          <div class="dir-grid" id="genDirGrid" role="group" aria-label="Route direction">
+            <button data-dir="315" aria-label="North-west">NW</button>
+            <button data-dir="0" aria-label="North">N</button>
+            <button data-dir="45" aria-label="North-east">NE</button>
+            <button data-dir="270" aria-label="West">W</button>
+            <button data-dir="" aria-label="Any direction" class="any">Any</button>
+            <button data-dir="90" aria-label="East">E</button>
+            <button data-dir="225" aria-label="South-west">SW</button>
+            <button data-dir="180" aria-label="South">S</button>
+            <button data-dir="135" aria-label="South-east">SE</button>
+          </div>
+        </div>
         <div class="stops-head">
           <span class="field-label">Stops on the way <span class="unit">optional</span></span>
           <button class="link-btn" id="stopsAddBtn" title="Add the ticked stops to the route on the map">Add to current route</button>
@@ -1096,7 +1121,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-07.28";
+const APP_VERSION = "2026-12-07.29";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -3492,9 +3517,13 @@ function renderRouteStops(){
    times against the real path distance until it is within ~4% of the target. */
 const GEN_KM_KEY = "lobeokonomi-gen-km";
 const GEN_SHAPE_KEY = "lobeokonomi-gen-shape";
+const GEN_DIR_KEY = "lobeokonomi-gen-direction";
+const DIR_NAMES = {0: "North", 45: "North-east", 90: "East", 135: "South-east", 180: "South", 225: "South-west", 270: "West", 315: "North-west"};
 const gen = {
   busy: false,
   shape: localStorage.getItem(GEN_SHAPE_KEY) === "outback" ? "outback" : "loop",
+  // Chosen direction in degrees (0 = north), or null for any direction.
+  dir: (() => { const v = localStorage.getItem(GEN_DIR_KEY); return v !== null && v !== "" && DIR_NAMES[+v] ? +v : null; })(),
   start: null, km: null, bearing: null
 };
 
@@ -3678,7 +3707,10 @@ async function generateRoute(newDirection){
     const start = (!route.waypoints.length && newDirection && gen.start) ? {lat: gen.start.lat, lng: gen.start.lng} : await genStartPoint();
     delete start.stop;
     gen.start = start; gen.km = target;
-    gen.bearing = Math.random() * 360;
+    // With a chosen direction, vary only a little around it.
+    gen.bearing = gen.dir === null ? Math.random() * 360 : (gen.dir + Math.random() * 20 - 10 + 360) % 360;
+    const spread = gen.dir === null ? [0, 120, 240] : [0, -25, 25];
+    const spreadMore = gen.dir === null ? [60, 180, 300] : [-45, 45, 0];
 
     let places = null, stopNote = "";
     // How well a route suits the wanted stops: a short detour to each, near
@@ -3696,10 +3728,10 @@ async function generateRoute(newDirection){
       // Try three directions at once and keep the one that is closest to the
       // length and repeats the least path.
       const score = c => c.score ?? (c.score = Math.abs(c.km / target - 1) + 1.5 * c.overlap + (c.ferry ? 10 : 0) + stopPenalty(c.coords));
-      let tries = (await Promise.all([0, 120, 240].map(off => loopCandidate(start, target, (gen.bearing + off) % 360)))).filter(Boolean);
+      let tries = (await Promise.all(spread.map(off => loopCandidate(start, target, (gen.bearing + off + 360) % 360)))).filter(Boolean);
       // If every direction needed a ferry (near water), try three more.
       if(tries.length && tries.every(c => c.ferry)){
-        tries = tries.concat((await Promise.all([60, 180, 300].map(off => loopCandidate(start, target, (gen.bearing + off) % 360)))).filter(Boolean));
+        tries = tries.concat((await Promise.all(spreadMore.map(off => loopCandidate(start, target, (gen.bearing + off + 360) % 360)))).filter(Boolean));
       }
       // Look up shops/toilets along every candidate, so the direction can be
       // chosen with the stops in mind.
@@ -3717,8 +3749,8 @@ async function generateRoute(newDirection){
     }else{
       let best = null;
       // Up to four directions, until one gets there without a ferry.
-      for(const off of [0, 90, 180, 270]){
-        const bearing = (gen.bearing + off) % 360;
+      for(const off of (gen.dir === null ? [0, 90, 180, 270] : [0, -25, 25, -50])){
+        const bearing = (gen.bearing + off + 360) % 360;
         const unit = straightKm(shapePoints(start, 1, bearing));
         let size = target / unit / 1.3;
         let dirBest = null, failed = false;
@@ -3772,7 +3804,8 @@ async function generateRoute(newDirection){
         ? "Couldn't find a loop here without a ferry crossing. Try another, or move the start away from the water."
         : Math.abs(km / fullTarget - 1) > 0.1
         ? `Closest found: ${formatKm(km, 1)} km. Try another, or drag a point to adjust.`
-        : "Not quite right? Try another direction, or drag a point to adjust.";
+        : gen.dir === null ? "Not quite right? Try another direction, or drag a point to adjust."
+        : "Not quite right? Try another, or drag a point to adjust.";
     }
     document.querySelector('.page[data-key="routes"]').scrollTo({top: 0, behavior: "smooth"});
   }finally{
@@ -3782,6 +3815,10 @@ async function generateRoute(newDirection){
   }
 }
 
+function renderGenDir(){
+  document.querySelectorAll("#genDirGrid [data-dir]").forEach(b => b.classList.toggle("active", (b.dataset.dir === "" ? null : +b.dataset.dir) === gen.dir));
+  document.getElementById("genDirLabel").textContent = gen.dir === null ? "Any" : DIR_NAMES[gen.dir];
+}
 function renderGenShape(){
   document.querySelectorAll("#genShapeSeg [data-shape]").forEach(b => b.classList.toggle("active", b.dataset.shape === gen.shape));
 }
@@ -3808,6 +3845,12 @@ function renderGenChips(){
     generateRoute(false);
   });
   document.getElementById("genAgainBtn").addEventListener("click", () => generateRoute(true));
+  document.querySelectorAll("#genDirGrid [data-dir]").forEach(b => b.addEventListener("click", () => {
+    gen.dir = b.dataset.dir === "" ? null : +b.dataset.dir;
+    localStorage.setItem(GEN_DIR_KEY, b.dataset.dir);
+    renderGenDir();
+  }));
+  renderGenDir();
   renderGenShape();
   renderGenChips();
 })();
