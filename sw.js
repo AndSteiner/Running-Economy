@@ -1,8 +1,10 @@
-const CACHE_NAME = "lobeokonomi-cache-v3";
+const CACHE_NAME = "running-economy-cache-v4";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./manifest.json",
+  "./icons/logo.svg",
+  "./icons/apple-touch-icon.png",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/icon-512-maskable.png"

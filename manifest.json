@@ -1,15 +1,16 @@
 {
-  "name": "Løbetræning – Ugentlig Log",
-  "short_name": "Løbeøkonomi",
-  "description": "Personlig løbe-tracker: ugentlig log, ugens ture, pace-beregner og enhedskonvertering.",
+  "name": "Running Economy",
+  "short_name": "Running Economy",
+  "description": "Personal running tracker: weekly log, this week's runs, pace calculator and unit conversion.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0b1220",
-  "theme_color": "#0ea5e9",
-  "lang": "da",
+  "background_color": "#0a111d",
+  "theme_color": "#0a111d",
+  "lang": "en",
   "icons": [
+    { "src": "icons/logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "icons/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
