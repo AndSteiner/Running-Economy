@@ -1,7 +1,7 @@
 {
   "name": "Running Economy",
   "short_name": "Running Economy",
-  "description": "Personal running tracker: weekly log, this week's runs, pace calculator and unit conversion.",
+  "description": "Personal running tracker: weekly log, charts, route planner, pace calculator and unit conversion.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

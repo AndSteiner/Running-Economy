@@ -441,6 +441,41 @@
   .page-order-item .drag-handle:active{cursor:grabbing;}
   .page-order-item .page-order-label{flex:1;}
 
+  /* ---------- Routes ---------- */
+  .map-card{padding:0;overflow:hidden;position:relative;}
+  .route-map{height:min(52vh,460px);min-height:260px;background:var(--surface-2);touch-action:none;z-index:0;}
+  .route-map .leaflet-control-attribution{font-size:10px;background:color-mix(in srgb, var(--surface) 80%, transparent);color:var(--muted);}
+  .route-map .leaflet-control-attribution a{color:var(--muted);}
+  [data-theme="dark"] .route-map .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.7);}
+  .map-tools{position:absolute;top:10px;right:10px;z-index:500;display:flex;flex-direction:column;gap:8px;}
+  .map-tools .icon-btn{background:var(--surface);color:var(--text);box-shadow:var(--shadow);border:1px solid var(--border);}
+  .map-tools .icon-btn:disabled{opacity:.4;cursor:default;}
+  .map-hint{position:absolute;left:10px;right:64px;top:10px;z-index:500;pointer-events:none;
+    background:color-mix(in srgb, var(--surface) 92%, transparent);color:var(--text);
+    padding:8px 12px;border-radius:var(--radius-sm);font-size:.8rem;box-shadow:var(--shadow);}
+  .map-hint[hidden]{display:none;}
+  .map-status{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);z-index:500;pointer-events:none;
+    background:var(--surface-3);color:var(--text);padding:6px 12px;border-radius:999px;font-size:.76rem;font-weight:600;box-shadow:var(--shadow);white-space:nowrap;}
+  .map-status[hidden]{display:none;}
+  .wp-dot{width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.4);}
+  .wp-dot.start{background:var(--accent-2);border-color:#fff;width:18px;height:18px;}
+  .wp-dot.end{background:var(--accent);border-color:#fff;width:18px;height:18px;}
+  .km-tag{font:700 10px/16px var(--font);min-width:16px;height:16px;padding:0 3px;border-radius:8px;text-align:center;
+    background:var(--surface);color:var(--text);border:1.5px solid var(--accent);font-variant-numeric:tabular-nums;}
+  .me-dot{width:14px;height:14px;border-radius:50%;background:#3b82f6;border:3px solid #fff;box-shadow:0 0 0 6px rgba(59,130,246,.25);}
+  .route-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .route-row-controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;}
+  .route-row-controls .btn{flex:1 1 auto;}
+  .saved-routes{display:flex;flex-direction:column;}
+  .saved-route{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--border);}
+  .saved-route:first-child{border-top:none;}
+  .saved-route .sr-main{flex:1;min-width:0;text-align:left;background:none;border:none;color:var(--text);cursor:pointer;padding:6px 8px;margin-left:-8px;border-radius:10px;}
+  .saved-route .sr-main:hover{background:var(--surface-2);}
+  .saved-route .sr-name{display:block;font-weight:650;font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .saved-route .sr-sub{display:block;font-size:.78rem;color:var(--muted);font-variant-numeric:tabular-nums;}
+  .save-row{display:flex;gap:8px;margin-top:14px;}
+  .save-row input{flex:1;min-width:0;}
+
   .app-footer{text-align:center;color:var(--muted);font-size:.76rem;margin:18px 0 4px;}
   .app-footer p{margin:2px 0;}
 </style>
@@ -458,7 +493,11 @@
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-left" viewBox="0 0 24 24"><path d="M14.5 18l-6-6 6-6"/></symbol>
   <symbol id="i-right" viewBox="0 0 24 24"><path d="M9.5 18l6-6-6-6"/></symbol>
-  <symbol id="i-grip" viewBox="0 0 24 24"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3"/></symbol>
+  <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="18.5" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><path d="M8.5 18.5h7a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7h7"/></symbol>
+  <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14.5 4 9.5l5-5"/><path d="M4 9.5h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M10 11v6M14 11v6M6.5 7l1 13h9l1-13M9.5 7V4h5v3"/></symbol>
+  <symbol id="i-grip"viewBox="0 0 24 24"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3"/></symbol>
 </svg>
 
 <header class="topbar">
@@ -710,6 +749,68 @@
     </div>
   </section>
 
+  <!-- ================= ROUTES ================= -->
+  <section class="page" data-page="3" data-key="routes" aria-label="Routes">
+    <div class="wrap">
+      <div class="card map-card">
+        <div id="routeMap" class="route-map" aria-label="Route map"></div>
+        <p class="map-hint" id="routeMapHint">Tap the map to set a start point, then tap again to add the next point.</p>
+        <div class="map-tools">
+          <button class="icon-btn" id="routeLocateBtn" aria-label="Show my location" title="My location"><svg class="icon"><use href="#i-locate"/></svg></button>
+          <button class="icon-btn" id="routeUndoBtn" aria-label="Undo last point" title="Undo"><svg class="icon"><use href="#i-undo"/></svg></button>
+          <button class="icon-btn" id="routeClearBtn" aria-label="Clear route" title="Clear"><svg class="icon"><use href="#i-trash"/></svg></button>
+        </div>
+        <div class="map-status" id="routeMapStatus" hidden></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="titles">
+            <h2 id="routeTitle">New route</h2>
+            <p class="sub" id="routeSub">Drag a point to move it.</p>
+          </div>
+        </div>
+        <div class="route-stats">
+          <div class="stat"><div class="label">Distance</div><div class="value" id="routeKm">0,00 km</div></div>
+          <div class="stat"><div class="label">Est. time</div><div class="value" id="routeTime">–</div></div>
+        </div>
+        <div class="grid-2" style="margin-top:14px;">
+          <div class="field">
+            <label>Between points</label>
+            <div class="segmented" id="routeModeSeg" role="group" aria-label="Between points">
+              <button data-mode="paths">Paths</button>
+              <button data-mode="straight">Straight</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="routePaceInput">Pace <span class="unit" style="font-weight:500;opacity:.75">min/km</span></label>
+            <input type="text" id="routePaceInput" placeholder="6:00" inputmode="numeric" autocomplete="off">
+          </div>
+        </div>
+        <div class="route-row-controls">
+          <button class="btn secondary small" id="routeLoopBtn">Back to start</button>
+          <button class="btn secondary small" id="routeOutBackBtn">Out &amp; back</button>
+          <button class="btn secondary small" id="routeGpxBtn">Export GPX</button>
+        </div>
+        <div class="save-row">
+          <input type="text" id="routeNameInput" placeholder="Route name" maxlength="60" autocomplete="off">
+          <button class="btn small" id="routeSaveBtn">Save</button>
+        </div>
+        <p class="hint" id="routeHint"></p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="titles">
+            <h2>Saved routes</h2>
+            <p class="sub">Tap a route to open it on the map.</p>
+          </div>
+        </div>
+        <div class="saved-routes" id="savedRoutes"></div>
+      </div>
+    </div>
+  </section>
+
 </main>
 
 <nav class="bottombar" aria-label="Pages">
@@ -722,6 +823,9 @@
     </button>
     <button class="bottombar-btn" data-page="2" data-key="tools">
       <span class="bb-icon"><svg class="icon"><use href="#i-tools"/></svg></span><span class="bb-label">Tools</span>
+    </button>
+    <button class="bottombar-btn" data-page="3" data-key="routes">
+      <span class="bb-icon"><svg class="icon"><use href="#i-route"/></svg></span><span class="bb-label">Routes</span>
     </button>
   </div>
 </nav>
@@ -879,7 +983,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-07.14";
+const APP_VERSION = "2026-12-07.15";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -909,7 +1013,7 @@ const STRAVA_WORKER_URL = "https://running-economy.andreas-m-steiner.workers.dev
 
 /* ---------- Text ---------- */
 const STRINGS = {
-  page_log: "Log", page_tools: "Tools", page_charts: "Charts",
+  page_log: "Log", page_tools: "Tools", page_charts: "Charts", page_routes: "Routes",
   log_empty: "No weeks yet. Connect Strava in Settings to fetch your runs.",
   log_empty_connected: "No runs recorded yet. Tap \"Fetch new runs\" in Settings.",
   log_in_progress: "in progress",
@@ -960,6 +1064,7 @@ function setTheme(theme){
   localStorage.setItem(THEME_KEY, theme);
   applyTheme(theme);
   if(typeof renderCharts === "function") renderCharts();
+  if(typeof drawRoute === "function") drawRoute();
 }
 
 /* ---------- Date helpers ---------- */
@@ -1092,6 +1197,7 @@ function loadData(){
   if(!data.strava){
     data.strava = {accessToken:null, refreshToken:null, expiresAt:null, athleteName:null, importedIds:[]};
   }
+  if(!Array.isArray(data.routes)) data.routes = [];
   return data;
 }
 let data = loadData();
@@ -2337,6 +2443,7 @@ document.getElementById("importFile").addEventListener("change", e => {
       if(!confirm(t("data_import_overwrite_confirm"))) return;
       data = imported;
       if(!data.strava) data.strava = {accessToken:null, refreshToken:null, expiresAt:null, athleteName:null, importedIds:[]};
+      if(!Array.isArray(data.routes)) data.routes = [];
       Object.values(data.tripsByWeek).forEach(week => {
         week.trips = week.trips.filter(tr => tr !== null && tr !== undefined && tr !== "");
       });
@@ -2344,6 +2451,7 @@ document.getElementById("importFile").addEventListener("change", e => {
       viewedWeekStart = CURRENT_WEEK_START;
       renderAll();
       renderStravaStatus();
+      renderSavedRoutes();
       document.getElementById("importStatus").textContent =
         t("data_imported_at", {time: new Date().toLocaleTimeString()});
     }catch(err){
@@ -2354,9 +2462,437 @@ document.getElementById("importFile").addEventListener("change", e => {
   e.target.value = "";
 });
 
+/* ---------- Routes (route planner) ----------
+   Leaflet and OpenStreetMap tiles are loaded the first time the Routes page is
+   shown, so the rest of the app stays fast and works offline as before.
+   A route is a list of waypoints plus one segment (a list of [lat, lng]) for
+   each gap between two waypoints. In "Paths" mode a segment follows streets
+   and footpaths using the OpenStreetMap foot router; if that fails (offline,
+   server busy) the segment falls back to a straight line. */
+const LEAFLET_CSS = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css";
+const LEAFLET_JS = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js";
+const FOOT_ROUTER = "https://routing.openstreetmap.de/routed-foot/route/v1/driving/";
+const ROUTE_MODE_KEY = "lobeokonomi-route-mode";
+const ROUTE_PACE_KEY = "lobeokonomi-route-pace";
+const ROUTE_VIEW_KEY = "lobeokonomi-route-view";
+const ROUTE_DEFAULT_VIEW = {lat: 55.6761, lng: 12.5683, zoom: 13};
+
+const route = {
+  map: null, line: null, layer: null, meMarker: null, loading: null,
+  waypoints: [],   // [{lat, lng}]
+  segments: [],    // [{coords: [[lat,lng],...], pending: bool, straight: bool}]
+  mode: localStorage.getItem(ROUTE_MODE_KEY) === "straight" ? "straight" : "paths",
+  loadedId: null
+};
+
+function loadLeaflet(){
+  if(window.L) return Promise.resolve();
+  if(route.loading) return route.loading;
+  route.loading = new Promise((resolve, reject) => {
+    const css = document.createElement("link");
+    css.rel = "stylesheet"; css.href = LEAFLET_CSS; css.crossOrigin = "anonymous";
+    document.head.appendChild(css);
+    const js = document.createElement("script");
+    js.src = LEAFLET_JS; js.crossOrigin = "anonymous";
+    js.onload = () => resolve();
+    js.onerror = () => { route.loading = null; js.remove(); reject(new Error("map library could not be loaded")); };
+    document.head.appendChild(js);
+  });
+  return route.loading;
+}
+
+function showRoutesPage(){
+  if(route.map){ route.map.invalidateSize(); return; }
+  setRouteStatus("Loading map…");
+  loadLeaflet().then(initRouteMap).catch(() => {
+    setRouteStatus("Map needs a connection. Try again when online.", 0);
+  });
+}
+
+let routeStatusTimer = null;
+function setRouteStatus(text, ms){
+  const el = document.getElementById("routeMapStatus");
+  clearTimeout(routeStatusTimer);
+  if(!text){ el.hidden = true; return; }
+  el.textContent = text;
+  el.hidden = false;
+  if(ms) routeStatusTimer = setTimeout(() => { el.hidden = true; }, ms);
+}
+
+function initRouteMap(){
+  if(route.map) return;
+  let view = ROUTE_DEFAULT_VIEW;
+  try{
+    const saved = JSON.parse(localStorage.getItem(ROUTE_VIEW_KEY));
+    if(saved && isFinite(saved.lat) && isFinite(saved.lng) && isFinite(saved.zoom)) view = saved;
+  }catch(e){}
+  const map = L.map("routeMap", {zoomControl: false, attributionControl: true})
+    .setView([view.lat, view.lng], view.zoom);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
+  }).addTo(map);
+  map.attributionControl.setPrefix(false);
+  route.map = map;
+  route.layer = L.layerGroup().addTo(map);
+  route.line = L.polyline([], {color: cssVar("--accent"), weight: 5, opacity: .9, lineJoin: "round"}).addTo(map);
+  map.on("click", e => addWaypoint(e.latlng));
+  map.on("moveend", () => {
+    const c = map.getCenter();
+    localStorage.setItem(ROUTE_VIEW_KEY, JSON.stringify({lat: +c.lat.toFixed(5), lng: +c.lng.toFixed(5), zoom: map.getZoom()}));
+  });
+  setRouteStatus(null);
+  drawRoute();
+  // First visit with no saved view: centre on the user if location access was already granted.
+  if(view === ROUTE_DEFAULT_VIEW && navigator.permissions){
+    navigator.permissions.query({name: "geolocation"}).then(p => { if(p.state === "granted") locateMe(); }).catch(() => {});
+  }
+}
+
+function roundLL(ll){ return [Math.round(ll[0]*1e5)/1e5, Math.round(ll[1]*1e5)/1e5]; }
+
+function haversineKm(a, b){
+  const R = 6371.0088, rad = Math.PI/180;
+  const dLat = (b[0]-a[0])*rad, dLng = (b[1]-a[1])*rad;
+  const s = Math.sin(dLat/2)**2 + Math.cos(a[0]*rad)*Math.cos(b[0]*rad)*Math.sin(dLng/2)**2;
+  return 2*R*Math.asin(Math.sqrt(s));
+}
+function routeCoords(){
+  const out = [];
+  route.segments.forEach(seg => seg.coords.forEach((c, i) => { if(i > 0 || out.length === 0) out.push(c); }));
+  if(out.length === 0 && route.waypoints.length) out.push([route.waypoints[0].lat, route.waypoints[0].lng]);
+  return out;
+}
+function coordsKm(coords){
+  let km = 0;
+  for(let i = 1; i < coords.length; i++) km += haversineKm(coords[i-1], coords[i]);
+  return km;
+}
+
+// Follows paths between two points; resolves to a straight line if routing fails.
+async function fetchSegment(a, b){
+  const straight = {coords: [roundLL([a.lat, a.lng]), roundLL([b.lat, b.lng])], straight: true};
+  if(route.mode === "straight") return straight;
+  try{
+    const url = `${FOOT_ROUTER}${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson`;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 10000);
+    const res = await fetch(url, {signal: ctrl.signal});
+    clearTimeout(timer);
+    if(!res.ok) throw new Error("HTTP " + res.status);
+    const json = await res.json();
+    const geo = json.routes && json.routes[0] && json.routes[0].geometry;
+    if(!geo || !geo.coordinates || geo.coordinates.length < 2) throw new Error("no route");
+    const coords = geo.coordinates.map(([lng, lat]) => roundLL([lat, lng]));
+    // Start and end exactly on the tapped points, so the line joins up neatly.
+    coords[0] = roundLL([a.lat, a.lng]);
+    coords[coords.length-1] = roundLL([b.lat, b.lng]);
+    return {coords, straight: false};
+  }catch(e){
+    setRouteStatus("Couldn't follow paths here – using a straight line", 3000);
+    return straight;
+  }
+}
+
+// (Re)calculates the segment between waypoint i and i+1.
+function routeSegment(i){
+  const a = route.waypoints[i], b = route.waypoints[i+1];
+  const seg = {coords: [roundLL([a.lat, a.lng]), roundLL([b.lat, b.lng])], pending: true, straight: true};
+  route.segments[i] = seg;
+  fetchSegment(a, b).then(result => {
+    if(route.segments[i] !== seg) return; // route changed meanwhile
+    seg.coords = result.coords;
+    seg.straight = result.straight;
+    seg.pending = false;
+    drawRoute();
+  });
+}
+
+function routeChanged(){
+  route.loadedId = null;
+  drawRoute();
+}
+
+function addWaypoint(latlng){
+  route.waypoints.push({lat: latlng.lat, lng: latlng.lng});
+  if(route.waypoints.length > 1) routeSegment(route.waypoints.length - 2);
+  routeChanged();
+}
+
+function undoWaypoint(){
+  if(!route.waypoints.length) return;
+  route.waypoints.pop();
+  route.segments.length = Math.max(0, route.waypoints.length - 1);
+  routeChanged();
+}
+
+function clearRoute(){
+  route.waypoints = [];
+  route.segments = [];
+  document.getElementById("routeNameInput").value = "";
+  routeChanged();
+}
+
+function loopToStart(){
+  if(route.waypoints.length < 2) return;
+  const first = route.waypoints[0];
+  route.waypoints.push({lat: first.lat, lng: first.lng});
+  routeSegment(route.waypoints.length - 2);
+  routeChanged();
+}
+
+function outAndBack(){
+  if(route.waypoints.length < 2 || route.segments.some(s => s.pending)){
+    if(route.segments.some(s => s.pending)) setRouteStatus("Wait for the route to finish loading", 2500);
+    return;
+  }
+  const backWps = route.waypoints.slice(0, -1).reverse().map(w => ({...w}));
+  const backSegs = route.segments.slice().reverse().map(s => ({coords: s.coords.slice().reverse(), pending: false, straight: s.straight}));
+  route.waypoints.push(...backWps);
+  route.segments.push(...backSegs);
+  routeChanged();
+}
+
+function moveWaypoint(i, latlng){
+  route.waypoints[i] = {lat: latlng.lat, lng: latlng.lng};
+  if(i > 0) routeSegment(i - 1);
+  if(i < route.waypoints.length - 1) routeSegment(i);
+  routeChanged();
+}
+
+function waypointIcon(cls){
+  const size = cls ? 18 : 14;
+  return L.divIcon({className: "", html: `<div class="wp-dot ${cls}"></div>`, iconSize: [size, size], iconAnchor: [size/2, size/2]});
+}
+
+function drawRoute(){
+  const coords = routeCoords();
+  const km = route.waypoints.length > 1 ? coordsKm(coords) : 0;
+
+  if(route.map){
+    route.line.setStyle({color: cssVar("--accent")});
+    route.line.setLatLngs(coords);
+    route.layer.clearLayers();
+
+    // A small marker at every whole kilometre.
+    let acc = 0, next = 1;
+    for(let i = 1; i < coords.length && route.waypoints.length > 1; i++){
+      const d = haversineKm(coords[i-1], coords[i]);
+      while(d > 0 && acc + d >= next){
+        const f = (next - acc) / d;
+        const p = [coords[i-1][0] + (coords[i][0]-coords[i-1][0])*f, coords[i-1][1] + (coords[i][1]-coords[i-1][1])*f];
+        L.marker(p, {interactive: false, keyboard: false,
+          icon: L.divIcon({className: "", html: `<div class="km-tag">${next}</div>`, iconSize: [16,16], iconAnchor: [8,8]})}).addTo(route.layer);
+        next++;
+      }
+      acc += d;
+    }
+
+    const last = route.waypoints.length - 1;
+    route.waypoints.forEach((w, i) => {
+      // A loop ends on the start point: show just the start marker there.
+      if(i === last && i > 0 && w.lat === route.waypoints[0].lat && w.lng === route.waypoints[0].lng) return;
+      const cls = i === 0 ? "start" : (i === last ? "end" : "");
+      const m = L.marker([w.lat, w.lng], {draggable: true, icon: waypointIcon(cls), zIndexOffset: cls ? 1000 : 500});
+      m.on("dragend", () => moveWaypoint(i, m.getLatLng()));
+      m.addTo(route.layer);
+    });
+  }
+
+  // Stats and controls
+  const pending = route.segments.some(s => s.pending);
+  document.getElementById("routeKm").textContent = `${formatKm(km, 2)} km`;
+  const pace = routePaceMinutes();
+  document.getElementById("routeTime").textContent = km > 0 && pace ? formatDuration(km * pace * 60) : "–";
+  document.getElementById("routeMapHint").hidden = route.waypoints.length > 1;
+  document.getElementById("routeMapHint").textContent = route.waypoints.length === 0
+    ? "Tap the map to set a start point."
+    : "Now tap where you want to run to.";
+  const n = route.waypoints.length;
+  document.getElementById("routeUndoBtn").disabled = n === 0;
+  document.getElementById("routeClearBtn").disabled = n === 0;
+  document.getElementById("routeLoopBtn").disabled = n < 2;
+  document.getElementById("routeOutBackBtn").disabled = n < 2;
+  document.getElementById("routeGpxBtn").disabled = n < 2;
+  document.getElementById("routeSaveBtn").disabled = n < 2;
+  const loaded = route.loadedId && data.routes.find(r => r.id === route.loadedId);
+  document.getElementById("routeTitle").textContent = loaded ? loaded.name : "New route";
+  document.getElementById("routeSub").textContent = pending ? "Finding paths…"
+    : (n > 1 ? "Drag a point to move it." : "Plan a run by tapping points on the map.");
+  if(pending) setRouteStatus("Finding paths…"); else if(document.getElementById("routeMapStatus").textContent === "Finding paths…") setRouteStatus(null);
+}
+
+// Pace for the time estimate: what the user typed, otherwise their average
+// pace over the last 8 weeks of runs with a time, otherwise 6:00/km.
+function averageRecentPace(){
+  let km = 0, sec = 0;
+  const from = addDays(CURRENT_WEEK_START, -7*8);
+  Object.entries(data.tripsByWeek).forEach(([week, w]) => {
+    if(week < from) return;
+    w.trips.forEach(tr => {
+      const k = parseDecimal(tripValue(tr)), s = tripSeconds(tr);
+      if(k > 0 && s > 0){ km += k; sec += s; }
+    });
+  });
+  return km >= 5 ? sec / 60 / km : null;
+}
+function routePaceMinutes(){
+  const typed = parseTimeInput(document.getElementById("routePaceInput").value);
+  if(typed && typed > 2 && typed < 20) return typed;
+  return averageRecentPace() || 6;
+}
+
+function renderRouteMode(){
+  document.querySelectorAll("#routeModeSeg [data-mode]").forEach(b => b.classList.toggle("active", b.dataset.mode === route.mode));
+}
+
+function locateMe(){
+  if(!navigator.geolocation){ setRouteStatus("Location isn't available on this device", 3000); return; }
+  setRouteStatus("Finding your location…");
+  navigator.geolocation.getCurrentPosition(pos => {
+    setRouteStatus(null);
+    if(!route.map) return;
+    const ll = [pos.coords.latitude, pos.coords.longitude];
+    if(route.meMarker) route.meMarker.setLatLng(ll);
+    else route.meMarker = L.marker(ll, {interactive: false, keyboard: false,
+      icon: L.divIcon({className: "", html: '<div class="me-dot"></div>', iconSize: [14,14], iconAnchor: [7,7]})}).addTo(route.map);
+    route.map.setView(ll, Math.max(route.map.getZoom(), 15));
+  }, () => setRouteStatus("Couldn't get your location", 3000), {enableHighAccuracy: true, timeout: 10000, maximumAge: 60000});
+}
+
+function saveCurrentRoute(){
+  if(route.waypoints.length < 2) return;
+  if(route.segments.some(s => s.pending)){ setRouteStatus("Wait for the route to finish loading", 2500); return; }
+  const nameField = document.getElementById("routeNameInput");
+  const km = coordsKm(routeCoords());
+  const name = nameField.value.trim() || `${formatKm(km, 1)} km route`;
+  const existing = data.routes.find(r => r.name.toLowerCase() === name.toLowerCase());
+  const entry = {
+    id: existing ? existing.id : "r" + Date.now().toString(36),
+    name,
+    km: Math.round(km * 1000) / 1000,
+    created: existing ? existing.created : toDateStr(new Date()),
+    waypoints: route.waypoints.map(w => roundLL([w.lat, w.lng])),
+    segments: route.segments.map(s => s.straight ? {c: s.coords, s: 1} : {c: s.coords})
+  };
+  if(existing && !confirm(`Replace the saved route "${existing.name}"?`)) return;
+  if(existing) data.routes[data.routes.indexOf(existing)] = entry;
+  else data.routes.unshift(entry);
+  saveData();
+  route.loadedId = entry.id;
+  nameField.value = name;
+  document.getElementById("routeHint").textContent = `Saved "${name}".`;
+  renderSavedRoutes();
+  drawRoute();
+}
+
+function openSavedRoute(id){
+  const r = data.routes.find(x => x.id === id);
+  if(!r) return;
+  route.waypoints = r.waypoints.map(([lat, lng]) => ({lat, lng}));
+  route.segments = r.segments.map(s => ({coords: s.c, straight: !!s.s, pending: false}));
+  document.getElementById("routeNameInput").value = r.name;
+  document.getElementById("routeHint").textContent = "";
+  route.loadedId = r.id;
+  drawRoute();
+  if(route.map){
+    route.map.fitBounds(L.latLngBounds(routeCoords()), {padding: [30, 30]});
+  }
+  document.querySelector('.page[data-key="routes"]').scrollTo({top: 0, behavior: "smooth"});
+}
+
+function deleteSavedRoute(id){
+  const r = data.routes.find(x => x.id === id);
+  if(!r || !confirm(`Delete the route "${r.name}"?`)) return;
+  data.routes = data.routes.filter(x => x.id !== id);
+  saveData();
+  if(route.loadedId === id) route.loadedId = null;
+  renderSavedRoutes();
+  drawRoute();
+}
+
+function escapeRouteText(s){
+  return String(s).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+}
+
+function renderSavedRoutes(){
+  const box = document.getElementById("savedRoutes");
+  if(!data.routes.length){
+    box.innerHTML = `<div class="empty-state">No saved routes yet. Plan one on the map and tap Save.</div>`;
+    return;
+  }
+  box.innerHTML = data.routes.map(r => `
+    <div class="saved-route">
+      <button class="sr-main" data-open="${r.id}">
+        <span class="sr-name">${escapeRouteText(r.name)}</span>
+        <span class="sr-sub">${formatKm(r.km, 2)} km · ${formatDayMonth(r.created)}</span>
+      </button>
+      <button class="icon-btn" data-del="${r.id}" aria-label="Delete ${escapeRouteText(r.name)}" title="Delete"><svg class="icon"><use href="#i-trash"/></svg></button>
+    </div>`).join("");
+  box.querySelectorAll("[data-open]").forEach(b => b.addEventListener("click", () => openSavedRoute(b.dataset.open)));
+  box.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => deleteSavedRoute(b.dataset.del)));
+}
+
+function exportRouteGpx(){
+  if(route.waypoints.length < 2) return;
+  const name = document.getElementById("routeNameInput").value.trim() || "Running Economy route";
+  const pts = routeCoords().map(([lat, lng]) => `      <trkpt lat="${lat}" lon="${lng}"></trkpt>`).join("\n");
+  const gpx = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Running Economy" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata><name>${escapeRouteText(name)}</name></metadata>
+  <trk>
+    <name>${escapeRouteText(name)}</name>
+    <type>running</type>
+    <trkseg>
+${pts}
+    </trkseg>
+  </trk>
+</gpx>
+`;
+  const blob = new Blob([gpx], {type: "application/gpx+xml"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = (name.replace(/[^\p{L}\p{N} _.-]/gu, "").trim() || "route") + ".gpx";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+document.getElementById("routeUndoBtn").addEventListener("click", undoWaypoint);
+document.getElementById("routeClearBtn").addEventListener("click", () => {
+  if(route.waypoints.length > 2 && !route.loadedId && !confirm("Clear this route?")) return;
+  clearRoute();
+});
+document.getElementById("routeLocateBtn").addEventListener("click", () => { if(route.map) locateMe(); });
+document.getElementById("routeLoopBtn").addEventListener("click", loopToStart);
+document.getElementById("routeOutBackBtn").addEventListener("click", outAndBack);
+document.getElementById("routeGpxBtn").addEventListener("click", exportRouteGpx);
+document.getElementById("routeSaveBtn").addEventListener("click", saveCurrentRoute);
+document.getElementById("routeNameInput").addEventListener("keydown", e => { if(e.key === "Enter") saveCurrentRoute(); });
+document.querySelectorAll("#routeModeSeg [data-mode]").forEach(b => b.addEventListener("click", () => {
+  route.mode = b.dataset.mode;
+  localStorage.setItem(ROUTE_MODE_KEY, route.mode);
+  renderRouteMode();
+}));
+(() => {
+  const paceField = document.getElementById("routePaceInput");
+  paceField.value = localStorage.getItem(ROUTE_PACE_KEY) || "";
+  const avg = averageRecentPace();
+  if(avg) paceField.placeholder = formatDuration(avg * 60);
+  paceField.addEventListener("input", () => {
+    localStorage.setItem(ROUTE_PACE_KEY, paceField.value.trim());
+    drawRoute();
+  });
+})();
+renderRouteMode();
+renderSavedRoutes();
+drawRoute();
+
 /* ---------- Page navigation (swipe + custom order) ---------- */
 const pager = document.getElementById("pager");
-const DEFAULT_PAGE_ORDER = ["log","charts","tools"];
+const DEFAULT_PAGE_ORDER = ["log","charts","tools","routes"];
 let pageOrder = (() => {
   // Older versions also had a "settings" page and stored four keys; keep the
   // user's relative order of the pages that still exist.
@@ -2414,6 +2950,7 @@ function updatePageChromeFor(i){
     b.classList.toggle("active", idx === i);
     if(idx === i) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   });
+  if(getPages()[i]?.dataset.key === "routes" && typeof showRoutesPage === "function") showRoutesPage();
 }
 function goToPageEl(pageEl, behavior){
   if(!pageEl) return;
