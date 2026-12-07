@@ -293,20 +293,27 @@
   .conv-pair .eq{color:var(--muted);font-size:1.1rem;height:46px;display:flex;align-items:center;}
 
   /* ---------- Charts ---------- */
-  .chart-svg{width:100%;height:auto;display:block;overflow:hidden;}
-  .chart-bar, .chart-dot{cursor:pointer;}
-  .chart-bar:hover, .chart-dot:hover{opacity:.8;}
-  .chart-legend{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:.75rem;color:var(--muted);flex-wrap:wrap;}
-  .chart-legend .legend-gradient{
-    display:inline-block;width:110px;height:8px;border-radius:4px;
-    background:linear-gradient(90deg, rgb(94,166,117) 0%, rgb(21,128,61) 10%, rgb(217,119,6) 55%, rgb(220,38,38) 100%);
-  }
+  .range-bar{display:flex;align-items:center;gap:8px;}
+  .range-bar .segmented{flex:1;}
+  .range-bar .icon-btn{width:46px;height:46px;background:var(--surface);color:var(--text);border:1px solid var(--border);}
+  .range-label{margin:8px 4px 12px;font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums;}
+  .chart-box{position:relative;touch-action:pan-y;}
+  .chart-svg{width:100%;height:auto;display:block;overflow:visible;user-select:none;-webkit-user-select:none;}
+  .chart-svg text{font-family:var(--font);font-variant-numeric:tabular-nums;}
+  .chart-bar{transition:opacity .15s ease;}
+  .chart-svg.hovering .chart-bar:not(.active){opacity:.4;}
+  .chart-legend{display:flex;align-items:center;gap:6px 14px;margin-top:12px;font-size:.75rem;color:var(--muted);flex-wrap:wrap;}
+  .chart-legend span{display:inline-flex;align-items:center;gap:6px;}
+  .chart-legend .dot{display:inline-block;width:9px;height:9px;border-radius:3px;}
+  .chart-legend .dash{display:inline-block;width:12px;height:0;border-top:2px solid var(--text);opacity:.55;}
   .chart-tooltip{
-    position:absolute;display:none;pointer-events:none;z-index:300;
+    position:fixed;display:none;pointer-events:none;z-index:300;
     background:var(--surface-3);color:var(--text);
-    padding:5px 10px;border-radius:8px;font-size:.78rem;font-weight:600;white-space:nowrap;
+    padding:7px 10px;border-radius:10px;font-size:.78rem;white-space:nowrap;line-height:1.35;
     box-shadow:var(--shadow);font-variant-numeric:tabular-nums;
   }
+  .chart-tooltip b{font-weight:700;}
+  .chart-tooltip .muted{color:var(--muted);}
 
   /* ---------- Bottom sheets (settings and pop-ups) ---------- */
   .sheet-overlay{
@@ -461,19 +468,31 @@
   <!-- ================= CHARTS ================= -->
   <section class="page" data-page="1" data-key="charts" aria-label="Charts">
     <div class="wrap">
+      <div class="range-bar">
+        <div class="segmented" id="chartRangeSeg" role="group" aria-label="Chart range">
+          <button data-range="12w">12W</button>
+          <button data-range="6m">6M</button>
+          <button data-range="1y">1Y</button>
+          <button data-range="all">All</button>
+        </div>
+        <button class="icon-btn" id="openChartSettingsBtn" aria-label="Custom chart range" title="Custom range"><svg class="icon"><use href="#i-settings"/></svg></button>
+      </div>
+      <p class="range-label" id="chartRangeLabel"></p>
+
       <div class="card">
         <div class="card-head">
           <div class="titles">
             <h2>Distance per week</h2>
-            <p class="sub">Bar colour shows whether the increase stayed within the 10% rule.</p>
+            <p class="sub" id="weeklyChartSummary"></p>
           </div>
-          <button class="icon-btn" id="openChartSettingsBtn" aria-label="Chart settings" title="Chart settings"><svg class="icon"><use href="#i-settings"/></svg></button>
         </div>
-        <div id="weeklyChart"></div>
+        <div id="weeklyChart" class="chart-box"></div>
         <div class="chart-legend">
-          <span>0%</span>
-          <span class="legend-gradient"></span>
-          <span>100%+</span>
+          <span><i class="dot" style="background:var(--muted)"></i>Down</span>
+          <span><i class="dot" style="background:var(--accent-2)"></i>Up to 10%</span>
+          <span><i class="dot" style="background:var(--warn)"></i>10–20%</span>
+          <span><i class="dot" style="background:var(--danger)"></i>Over 20%</span>
+          <span><i class="dash"></i>10% limit</span>
         </div>
       </div>
 
@@ -481,10 +500,10 @@
         <div class="card-head">
           <div class="titles">
             <h2>Total distance over time</h2>
-            <p class="sub">Cumulative km across all weeks.</p>
+            <p class="sub" id="cumulativeChartSummary"></p>
           </div>
         </div>
-        <div id="cumulativeChart"></div>
+        <div id="cumulativeChart" class="chart-box"></div>
       </div>
     </div>
   </section>
@@ -693,7 +712,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-07.2";
+const APP_VERSION = "2026-12-07.3";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -746,9 +765,7 @@ const STRINGS = {
   data_import_error: "Could not import: {msg}",
   data_import_overwrite_confirm: "This will overwrite your current data in this browser. Continue?",
   clear_cache_confirm: "The app will reload and fetch the latest version. Your running data will not be deleted (only the display cache). Continue?",
-  charts_empty: "No data yet. Connect Strava in Settings.",
-  chart_week_tooltip: "Week {week}: {val} km",
-  chart_date_tooltip: "{date}: {val} km total"
+  charts_empty: "No data yet. Connect Strava in Settings."
 };
 
 function t(key, vars){
@@ -849,30 +866,13 @@ function isoWeekNumber(dateStr){
   firstThursday.setDate(firstThursday.getDate() - firstDayNr + 3);
   return 1 + Math.round((thursday - firstThursday) / (7*24*3600*1000));
 }
-// Colour scale for the weekly increase: below 0% is neutral, 0–10% is green
-// (softer at 0%, full green at 10%), then it gradually shifts towards orange
-// and finally red at 30%+.
-const PCT_COLOR_STOPS = [
-  {p: 0,   c: [94, 166, 117]},  // soft green
-  {p: 10,  c: [21, 128, 61]},   // full green
-  {p: 20,  c: [217, 119, 6]},   // orange (midpoint)
-  {p: 30,  c: [220, 38, 38]},   // red
-];
+// Colour for a week-on-week change, in clear buckets matching the 10% rule:
+// down = neutral, up to 10% = green, 10–20% = amber, over 20% = red.
 function pctColor(pct){
-  if(pct === null || isNaN(pct) || pct < 0) return cssVar("--muted");
-  if(pct >= 30) return "rgb(220,38,38)";
-  let lo = PCT_COLOR_STOPS[0], hi = PCT_COLOR_STOPS[PCT_COLOR_STOPS.length-1];
-  for(let i=0;i<PCT_COLOR_STOPS.length-1;i++){
-    if(pct >= PCT_COLOR_STOPS[i].p && pct <= PCT_COLOR_STOPS[i+1].p){
-      lo = PCT_COLOR_STOPS[i]; hi = PCT_COLOR_STOPS[i+1];
-      break;
-    }
-  }
-  const t = (pct - lo.p) / (hi.p - lo.p);
-  const r = Math.round(lo.c[0] + (hi.c[0]-lo.c[0])*t);
-  const g = Math.round(lo.c[1] + (hi.c[1]-lo.c[1])*t);
-  const b = Math.round(lo.c[2] + (hi.c[2]-lo.c[2])*t);
-  return `rgb(${r},${g},${b})`;
+  if(pct === null || isNaN(pct) || pct <= 0) return cssVar("--muted");
+  if(pct <= 10) return cssVar("--accent-2");
+  if(pct <= 20) return cssVar("--warn");
+  return cssVar("--danger");
 }
 function parseDecimal(str){
   if(str === null || str === undefined) return null;
@@ -1182,154 +1182,264 @@ function ensureChartTooltip(){
   }
   return el;
 }
-function showChartTooltip(evt, text){
+// Shows the tooltip centred above a point given in screen coordinates,
+// kept inside the screen edges.
+function showChartTooltipAt(clientX, clientY, html){
   const el = ensureChartTooltip();
-  el.textContent = text;
+  el.innerHTML = html;
   el.style.display = "block";
-
   const margin = 8;
-  const rect = el.getBoundingClientRect(); // width/height of the tooltip with the current text
-  const viewportW = document.documentElement.clientWidth;
-  const viewportH = document.documentElement.clientHeight;
-
-  // Show to the right of the pointer by default, but flip to the left if
-  // there's no room, so it never runs off the edge of the screen.
-  let left = evt.clientX + 12;
-  if(left + rect.width + margin > viewportW) left = evt.clientX - rect.width - 12;
-  left = Math.max(margin, Math.min(left, viewportW - rect.width - margin));
-
-  let top = evt.clientY - 28;
-  top = Math.max(margin, Math.min(top, viewportH - rect.height - margin));
-
-  el.style.left = (left + window.scrollX) + "px";
-  el.style.top = (top + window.scrollY) + "px";
+  const rect = el.getBoundingClientRect();
+  const vw = document.documentElement.clientWidth;
+  let left = clientX - rect.width/2;
+  left = Math.max(margin, Math.min(left, vw - rect.width - margin));
+  let top = clientY - rect.height - 12;
+  if(top < margin) top = clientY + 16;
+  el.style.left = left + "px";
+  el.style.top = top + "px";
 }
 function hideChartTooltip(){
   const el = document.getElementById("chartTooltip");
   if(el) el.style.display = "none";
+  document.querySelectorAll(".chart-svg.hovering").forEach(svg => {
+    svg.classList.remove("hovering");
+    svg.querySelectorAll(".active").forEach(a => a.classList.remove("active"));
+    const guide = svg.querySelector(".chart-guide"); if(guide) guide.style.display = "none";
+    const marker = svg.querySelector(".chart-marker"); if(marker) marker.style.display = "none";
+  });
+}
+// Touch and mouse: the data point nearest the finger/pointer is picked, so
+// even very thin bars are easy to hit. onPick(index) returns the tooltip html
+// and the anchor point in chart coordinates.
+function attachChartInteraction(svg, count, xForIndex, onPick){
+  const pick = evt => {
+    const rect = svg.getBoundingClientRect();
+    const vb = svg.viewBox.baseVal;
+    const scale = rect.width / vb.width;
+    const x = (evt.clientX - rect.left) / scale;
+    let best = 0, bestDist = Infinity;
+    for(let i=0;i<count;i++){
+      const d = Math.abs(xForIndex(i) - x);
+      if(d < bestDist){ bestDist = d; best = i; }
+    }
+    const res = onPick(best);
+    svg.classList.add("hovering");
+    showChartTooltipAt(rect.left + res.x*scale, rect.top + res.y*scale, res.html);
+  };
+  svg.addEventListener("pointermove", pick);
+  svg.addEventListener("pointerdown", pick);
+  svg.addEventListener("pointerleave", e => { if(e.pointerType === "mouse") hideChartTooltip(); });
+}
+// A tap anywhere outside a chart, or scrolling, hides the tooltip.
+document.addEventListener("pointerdown", e => { if(!e.target.closest(".chart-svg")) hideChartTooltip(); });
+document.addEventListener("scroll", hideChartTooltip, true);
+
+function chartSize(container){
+  const w = Math.max(260, Math.round(container.clientWidth || 340));
+  return {W: w, H: Math.round(Math.min(240, Math.max(180, w * 0.55)))};
+}
+// Round "nice" step for the y axis so gridlines land on e.g. 10, 20, 50 km.
+function niceStep(max, ticks){
+  const raw = max / ticks;
+  const pow = 10 ** Math.floor(Math.log10(raw));
+  const n = raw / pow;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * pow;
+}
+function yAxis(max, padL, padT, plotH, W, padR){
+  const step = niceStep(max, 4);
+  const top = Math.max(step, Math.ceil(max / step) * step);
+  const grid = cssVar("--border"), text = cssVar("--muted");
+  let svg = "";
+  for(let v = 0; v <= top + 1e-9; v += step){
+    const y = padT + plotH - (v/top)*plotH;
+    svg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W-padR}" y2="${y.toFixed(1)}" stroke="${grid}" stroke-width="1" ${v === 0 ? "" : 'stroke-dasharray="3 4"'}/>`;
+    svg += `<text x="${padL-8}" y="${(y+4).toFixed(1)}" text-anchor="end" font-size="11" fill="${text}">${Math.round(v)}</text>`;
+  }
+  return {top, svg};
+}
+function rangeSummaryText(range, values){
+  const total = values.reduce((s,v) => s+v, 0);
+  const doneIdx = range.map((k,i) => k !== CURRENT_WEEK_START ? i : -1).filter(i => i >= 0);
+  const avg = doneIdx.length ? doneIdx.reduce((s,i) => s + values[i], 0) / doneIdx.length : null;
+  return `${formatKm(total, total >= 100 ? 0 : 1)} km in ${range.length} week${range.length === 1 ? "" : "s"}` +
+    (avg !== null ? ` · avg ${formatKm(avg)} km/week` : "");
 }
 
 function renderWeeklyChart(){
   const container = document.getElementById("weeklyChart");
   if(!container) return;
+  const summary = document.getElementById("weeklyChartSummary");
   const range = getChartWeekRange();
   if(range.length === 0){
     container.innerHTML = `<div class="empty-state">${t("charts_empty")}</div>`;
+    summary.textContent = "";
     return;
   }
+  // The week before the range is used too, so the first bar also gets a change and a limit
+  const prevOfFirst = weekTripsTotal(addDays(range[0], -7));
   const values = range.map(k => weekTripsTotal(k) ?? 0);
-  const max = Math.max(...values, 1);
+  const prevValues = range.map((k,i) => i > 0 ? values[i-1] : prevOfFirst);
+  const limits = prevValues.map(p => (p !== null && p > 0) ? p * 1.1 : null);
+  summary.textContent = rangeSummaryText(range, values);
 
-  const W = 600, H = 220, padL = 32, padB = 22, padT = 10, padR = 8;
+  const {W, H} = chartSize(container);
+  const padL = 34, padB = 26, padT = 10, padR = 6;
   const plotW = W - padL - padR, plotH = H - padT - padB;
-  // Scale gaps and bar width down when there are many weeks, so everything
-  // always stays inside the viewBox instead of overflowing the card.
+  const axis = yAxis(Math.max(...values, ...limits.filter(v => v !== null), 1), padL, padT, plotH, W, padR);
+  const yFor = v => padT + plotH - (v/axis.top)*plotH;
+
+  // Bars get thinner and gaps smaller with many weeks, always staying inside the chart.
   const slot = plotW / range.length;
-  const gap = Math.min(4, slot * 0.3);
-  const barW = Math.max(0.5, slot - gap);
-
-  const neutralColor = cssVar("--muted");
-  const gridColor = cssVar("--border");
+  const gap = Math.min(10, Math.max(1, slot * 0.28));
+  const barW = Math.max(1, slot - gap);
+  const xCenter = i => padL + slot*i + slot/2;
   const textColor = cssVar("--muted");
+  const limitColor = cssVar("--text");
+  const accent = cssVar("--accent");
 
-  let gridSvg = "";
-  for(let i=0;i<=3;i++){
-    const y = padT + plotH - (plotH*i/3);
-    const val = max*i/3;
-    gridSvg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W-padR}" y2="${y.toFixed(1)}" stroke="${gridColor}" stroke-width="1"/>`;
-    gridSvg += `<text x="${padL-5}" y="${(y+3).toFixed(1)}" text-anchor="end" font-size="8" fill="${textColor}">${val.toFixed(0)}</text>`;
-  }
-
-  const labelEvery = Math.max(1, Math.ceil(range.length / 12));
-  let barsSvg = "";
+  const maxLabels = Math.max(2, Math.floor(plotW / 34));
+  const labelEvery = Math.max(1, Math.ceil(range.length / maxLabels));
+  let bars = "", limitsSvg = "", labels = "";
   range.forEach((weekStart, i) => {
     const val = values[i];
-    const prevVal = i > 0 ? values[i-1] : null;
-    let color = neutralColor;
-    if(prevVal !== null && prevVal > 0){
-      color = pctColor((val/prevVal - 1) * 100);
+    const isCurrent = weekStart === CURRENT_WEEK_START;
+    const color = isCurrent ? accent : pctColor(weekChangePct(val, prevValues[i]));
+    const barH = Math.max((val/axis.top) * plotH, val > 0 ? 2 : 0);
+    const x = xCenter(i) - barW/2;
+    const r = Math.min(4, barW/2);
+    bars += `<rect class="chart-bar" x="${x.toFixed(1)}" y="${(padT + plotH - barH).toFixed(1)}" width="${barW.toFixed(1)}" height="${barH.toFixed(1)}" rx="${r.toFixed(1)}" fill="${color}"${isCurrent ? ' fill-opacity="0.55"' : ""}></rect>`;
+    if(limits[i] !== null && barW >= 4){
+      const ly = yFor(limits[i]).toFixed(1);
+      limitsSvg += `<line x1="${(x - 1).toFixed(1)}" y1="${ly}" x2="${(x + barW + 1).toFixed(1)}" y2="${ly}" stroke="${limitColor}" stroke-opacity="0.55" stroke-width="2" stroke-linecap="round"/>`;
     }
-    const barH = max > 0 ? (val/max) * plotH : 0;
-    const x = padL + i * (barW + gap);
-    const y = padT + plotH - barH;
-    barsSvg += `<rect class="chart-bar" data-week="${weekStart}" data-val="${val.toFixed(2)}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(barH,1).toFixed(1)}" rx="3" fill="${color}"></rect>`;
-    if(i % labelEvery === 0 || i === range.length-1){
-      barsSvg += `<text x="${(x+barW/2).toFixed(1)}" y="${H-6}" text-anchor="middle" font-size="8" fill="${textColor}">${isoWeekNumber(weekStart)}</text>`;
+    if((range.length - 1 - i) % labelEvery === 0){
+      labels += `<text x="${xCenter(i).toFixed(1)}" y="${H-8}" text-anchor="middle" font-size="11" fill="${textColor}">${isoWeekNumber(weekStart)}</text>`;
     }
   });
 
-  container.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="chart-svg" preserveAspectRatio="xMidYMid meet">${gridSvg}${barsSvg}</svg>`;
+  container.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="Distance per week">${axis.svg}${bars}${limitsSvg}${labels}</svg>`;
 
-  container.querySelectorAll(".chart-bar").forEach(bar => {
-    bar.addEventListener("mouseenter", evt => {
-      showChartTooltip(evt, t("chart_week_tooltip", {week: isoWeekNumber(bar.dataset.week), val: bar.dataset.val}));
-    });
-    bar.addEventListener("mousemove", evt => showChartTooltip(evt, ensureChartTooltip().textContent));
-    bar.addEventListener("mouseleave", hideChartTooltip);
+  const svg = container.querySelector("svg");
+  const barEls = [...svg.querySelectorAll(".chart-bar")];
+  attachChartInteraction(svg, range.length, xCenter, i => {
+    barEls.forEach((b, j) => b.classList.toggle("active", j === i));
+    const weekStart = range[i];
+    const pct = weekChangePct(values[i], prevValues[i]);
+    const isCurrent = weekStart === CURRENT_WEEK_START;
+    let html = `<b>Week ${isoWeekNumber(weekStart)}</b> <span class="muted">${formatWeekRange(weekStart)}</span><br><b>${formatKm(values[i])} km</b>`;
+    if(isCurrent) html += ` <span class="muted">· in progress</span>`;
+    else if(pct !== null) html += ` <span style="color:${pctColor(pct)}">${formatPct(pct)}</span>`;
+    if(limits[i] !== null) html += `<br><span class="muted">10% limit ${formatKm(limits[i])} km</span>`;
+    return {x: xCenter(i), y: yFor(Math.max(values[i], limits[i] ?? 0)), html};
   });
 }
 
 function renderCumulativeChart(){
   const container = document.getElementById("cumulativeChart");
   if(!container) return;
+  const summary = document.getElementById("cumulativeChartSummary");
   const range = getChartWeekRange();
   if(range.length === 0){
     container.innerHTML = `<div class="empty-state">${t("charts_empty")}</div>`;
+    summary.textContent = "";
     return;
   }
   const values = range.map(k => weekTripsTotal(k) ?? 0);
   let cum = 0;
   const cumValues = values.map(v => (cum += v));
-  const max = Math.max(...cumValues, 1);
+  summary.textContent = `${formatKm(cum, cum >= 100 ? 0 : 1)} km in the selected range`;
 
-  const W = 600, H = 220, padL = 38, padB = 22, padT = 10, padR = 8;
+  const {W, H} = chartSize(container);
+  const padL = 40, padB = 26, padT = 10, padR = 10;
   const plotW = W - padL - padR, plotH = H - padT - padB;
+  const axis = yAxis(Math.max(...cumValues, 1), padL, padT, plotH, W, padR);
   const stepX = range.length > 1 ? plotW/(range.length-1) : 0;
+  const xAt = i => range.length > 1 ? padL + i*stepX : padL + plotW/2;
+  const yAt = v => padT + plotH - (v/axis.top)*plotH;
 
   const accent = cssVar("--chart-line");
-  const gridColor = cssVar("--border");
   const textColor = cssVar("--muted");
+  const pts = cumValues.map((v,i) => [xAt(i), yAt(v)]);
+  const lineD = pts.map((p,i) => `${i===0?"M":"L"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
+  const baseY = (padT + plotH).toFixed(1);
+  const areaD = `${lineD} L${pts[pts.length-1][0].toFixed(1)},${baseY} L${pts[0][0].toFixed(1)},${baseY} Z`;
 
-  let gridSvg = "";
-  for(let i=0;i<=3;i++){
-    const y = padT + plotH - (plotH*i/3);
-    const val = max*i/3;
-    gridSvg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W-padR}" y2="${y.toFixed(1)}" stroke="${gridColor}" stroke-width="1"/>`;
-    gridSvg += `<text x="${padL-5}" y="${(y+3).toFixed(1)}" text-anchor="end" font-size="8" fill="${textColor}">${val.toFixed(0)}</text>`;
-  }
-
-  const points = cumValues.map((v,i) => ({
-    x: padL + i*stepX,
-    y: padT + plotH - (v/max)*plotH,
-    v, weekStart: range[i]
-  }));
-  const pathD = points.map((p,i) => `${i===0?"M":"L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
-  const areaD = `${pathD} L${points[points.length-1].x.toFixed(1)},${(padT+plotH).toFixed(1)} L${points[0].x.toFixed(1)},${(padT+plotH).toFixed(1)} Z`;
-  const dotsSvg = points.map(p =>
-    `<circle class="chart-dot" data-week="${p.weekStart}" data-val="${p.v.toFixed(2)}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3" fill="${accent}"></circle>`
-  ).join("");
+  const maxLabels = Math.max(2, Math.floor(plotW / 34));
+  const labelEvery = Math.max(1, Math.ceil(range.length / maxLabels));
+  let labels = "";
+  range.forEach((weekStart, i) => {
+    if((range.length - 1 - i) % labelEvery === 0){
+      labels += `<text x="${xAt(i).toFixed(1)}" y="${H-8}" text-anchor="middle" font-size="11" fill="${textColor}">${isoWeekNumber(weekStart)}</text>`;
+    }
+  });
+  const last = pts[pts.length-1];
 
   container.innerHTML = `
-    <svg viewBox="0 0 ${W} ${H}" class="chart-svg" preserveAspectRatio="xMidYMid meet">
-      ${gridSvg}
-      <path d="${areaD}" fill="${accent}" opacity="0.12" stroke="none"></path>
-      <path d="${pathD}" fill="none" stroke="${accent}" stroke-width="2"></path>
-      ${dotsSvg}
+    <svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="Total distance over time">
+      <defs><linearGradient id="cumArea" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="${accent}" stop-opacity="0.28"/><stop offset="1" stop-color="${accent}" stop-opacity="0"/>
+      </linearGradient></defs>
+      ${axis.svg}
+      <path d="${areaD}" fill="url(#cumArea)" stroke="none"></path>
+      <path d="${lineD}" fill="none" stroke="${accent}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"></path>
+      <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="4" fill="${accent}"></circle>
+      <line class="chart-guide" x1="0" x2="0" y1="${padT}" y2="${baseY}" stroke="${textColor}" stroke-opacity="0.5" stroke-dasharray="3 3" style="display:none"/>
+      <circle class="chart-marker" r="5" fill="${accent}" stroke="${cssVar("--surface")}" stroke-width="2" style="display:none"></circle>
+      ${labels}
     </svg>`;
 
-  container.querySelectorAll(".chart-dot").forEach(dot => {
-    dot.addEventListener("mouseenter", evt => {
-      showChartTooltip(evt, t("chart_date_tooltip", {date: formatDate(dot.dataset.week), val: dot.dataset.val}));
-    });
-    dot.addEventListener("mousemove", evt => showChartTooltip(evt, ensureChartTooltip().textContent));
-    dot.addEventListener("mouseleave", hideChartTooltip);
+  const svg = container.querySelector("svg");
+  const guide = svg.querySelector(".chart-guide"), marker = svg.querySelector(".chart-marker");
+  attachChartInteraction(svg, range.length, xAt, i => {
+    const [x, y] = pts[i];
+    guide.setAttribute("x1", x); guide.setAttribute("x2", x); guide.style.display = "";
+    marker.setAttribute("cx", x); marker.setAttribute("cy", y); marker.style.display = "";
+    const html = `<b>${formatKm(cumValues[i])} km</b> total<br><span class="muted">Week ${isoWeekNumber(range[i])} · ${formatWeekRange(range[i])}</span>`;
+    return {x, y, html};
   });
 }
 
 function renderCharts(){
+  hideChartTooltip();
   renderWeeklyChart();
   renderCumulativeChart();
+  renderChartRangeControls();
 }
+
+// Quick ranges on the Charts page. They always run up to the current week.
+const QUICK_RANGES = {"12w": 12, "6m": 26, "1y": 52, "all": null};
+function quickRangeFrom(key){
+  const weeks = QUICK_RANGES[key];
+  return weeks === null ? null : addDays(CURRENT_WEEK_START, -7*(weeks-1));
+}
+function renderChartRangeControls(){
+  let activeKey = null;
+  if(!chartRange.to){
+    activeKey = Object.keys(QUICK_RANGES).find(k => quickRangeFrom(k) === chartRange.from) || null;
+  }
+  document.querySelectorAll("#chartRangeSeg [data-range]").forEach(b => b.classList.toggle("active", b.dataset.range === activeKey));
+  const range = getChartWeekRange();
+  document.getElementById("chartRangeLabel").textContent = range.length
+    ? `${formatDayMonth(range[0], true)} – ${formatDayMonth(addDays(range[range.length-1], 6), true)}${activeKey ? "" : " · custom range"}`
+    : "";
+}
+document.querySelectorAll("#chartRangeSeg [data-range]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    chartRange = {from: quickRangeFrom(btn.dataset.range), to: null};
+    localStorage.setItem(CHART_RANGE_KEY, JSON.stringify(chartRange));
+    renderSettingsInputs();
+    renderCharts();
+  });
+});
+// Redraw at the new width when the screen is resized or rotated, so text stays sharp and readable.
+let chartResizeTimer, lastChartWidth = 0;
+new ResizeObserver(entries => {
+  const w = Math.round(entries[0].contentRect.width);
+  if(w === lastChartWidth) return;
+  lastChartWidth = w;
+  clearTimeout(chartResizeTimer);
+  chartResizeTimer = setTimeout(renderCharts, 120);
+}).observe(document.getElementById("weeklyChart"));
 
 /* ---------- Pace calculator ---------- */
 function parseMMSS(str){
