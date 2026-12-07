@@ -1,4 +1,4 @@
-const CACHE_NAME = "running-economy-cache-v16";
+const CACHE_NAME = "running-economy-cache-v17";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -31,8 +31,8 @@ self.addEventListener("activate", (event) => {
 // (offline). Getting updates straight away matters more than saving a few
 // hundred ms on a cache hit.
 // Map tiles and route lookups are fetched straight from the network and never
-// stored, so the offline cache doesn't fill up with map images.
-const NO_CACHE_HOSTS = ["tile.openstreetmap.org", "routing.openstreetmap.de", "basemaps.cartocdn.com"];
+// stored, so the offline cache doesn't fill up with map data.
+const NO_CACHE_HOSTS = ["tile.openstreetmap.org", "routing.openstreetmap.de", "tiles.openfreemap.org"];
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;

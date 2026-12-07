@@ -1045,7 +1045,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-07.21";
+const APP_VERSION = "2026-12-07.22";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -2540,39 +2540,88 @@ const ROUTE_PACE_KEY = "lobeokonomi-route-pace";
 const ROUTE_VIEW_KEY = "lobeokonomi-route-view";
 const ROUTE_STYLE_KEY = "lobeokonomi-route-map-style";
 
-/* Map styles. "Clean" uses CARTO's calmer basemaps (Voyager in light mode,
-   Dark Matter in dark mode) built on OpenStreetMap data; "Detailed" is the
-   standard OpenStreetMap map with every path and label, colour-inverted in
-   dark mode. */
-const OSM_CREDIT = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
+/* Map styles. "Clean" uses OpenFreeMap's calm vector styles (Positron in
+   light mode, Dark in dark mode), drawn with MapLibre; free, no API key.
+   MapLibre is only loaded when the clean style is used. If it can't load
+   or the phone has no WebGL, the map falls back to "Detailed": the standard
+   OpenStreetMap map with every path and label, colour-inverted in dark mode. */
+const MAPLIBRE_JS = "https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js";
+const MAPLIBRE_CSS = "https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css";
+const MAPLIBRE_LEAFLET_JS = "https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js";
 const MAP_STYLES = {
   clean: {
     label: "Clean map",
-    url: theme => theme === "dark"
-      ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-      : "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
-    options: {subdomains: "abcd", maxZoom: 20, attribution: OSM_CREDIT + ' &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>'}
+    url: theme => theme === "dark" ? "https://tiles.openfreemap.org/styles/dark" : "https://tiles.openfreemap.org/styles/positron"
   },
   detailed: {
     label: "Detailed map",
-    url: () => "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-    options: {maxZoom: 19, attribution: OSM_CREDIT}
+    url: () => "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
   }
 };
 let mapStyle = localStorage.getItem(ROUTE_STYLE_KEY) === "detailed" ? "detailed" : "clean";
 
-function applyMapStyle(){
+function loadScript(src){
+  return new Promise((resolve, reject) => {
+    const el = document.createElement("script");
+    el.src = src; el.crossOrigin = "anonymous";
+    el.onload = resolve;
+    el.onerror = () => { el.remove(); reject(new Error("could not load " + src)); };
+    document.head.appendChild(el);
+  });
+}
+let mapLibreLoading = null;
+function loadMapLibre(){
+  if(window.L && L.maplibreGL) return Promise.resolve();
+  if(!mapLibreLoading){
+    const css = document.createElement("link");
+    css.rel = "stylesheet"; css.href = MAPLIBRE_CSS; css.crossOrigin = "anonymous";
+    document.head.appendChild(css);
+    mapLibreLoading = loadScript(MAPLIBRE_JS)
+      .then(() => loadScript(MAPLIBRE_LEAFLET_JS))
+      .catch(e => { mapLibreLoading = null; throw e; });
+  }
+  return mapLibreLoading;
+}
+function hasWebGL(){
+  try{
+    const c = document.createElement("canvas");
+    return !!(c.getContext("webgl2") || c.getContext("webgl"));
+  }catch(e){ return false; }
+}
+
+let mapStyleToken = 0;
+async function applyMapStyle(){
   if(!route.map) return;
   const theme = document.body.getAttribute("data-theme") === "light" ? "light" : "dark";
-  const st = MAP_STYLES[mapStyle];
-  const url = st.url(theme);
-  if(route.base && route.base._url === url) return;
+  let style = mapStyle;
+  if(style === "clean" && !hasWebGL()) style = "detailed";
+  const url = MAP_STYLES[style].url(theme);
+  if(route.baseUrl === url) return;
+  const token = ++mapStyleToken;
+  let layer;
+  if(style === "clean"){
+    try{
+      await loadMapLibre();
+      if(token !== mapStyleToken) return; // style changed meanwhile
+      // A fixed credit, so Leaflet adds and removes it with the layer.
+      layer = L.maplibreGL({style: url, attributionControl: {customAttribution:
+        '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}});
+    }catch(e){
+      if(token !== mapStyleToken) return;
+      setRouteStatus("Clean map unavailable – showing detailed map", 3000);
+      style = "detailed";
+    }
+  }
+  if(style === "detailed"){
+    layer = L.tileLayer(MAP_STYLES.detailed.url(), {maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'});
+  }
   if(route.base) route.map.removeLayer(route.base);
-  route.base = L.tileLayer(url, st.options).addTo(route.map);
-  route.base.bringToBack();
+  route.base = layer.addTo(route.map);
+  route.baseUrl = style === "detailed" ? MAP_STYLES.detailed.url() : url;
   const el = document.getElementById("routeMap");
-  el.classList.toggle("style-detailed", mapStyle === "detailed");
-  el.classList.toggle("style-clean", mapStyle === "clean");
+  el.classList.toggle("style-detailed", style === "detailed");
+  el.classList.toggle("style-clean", style === "clean");
 }
 const ROUTE_DEFAULT_VIEW = {lat: 55.6761, lng: 12.5683, zoom: 13};
 
