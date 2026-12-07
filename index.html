@@ -446,7 +446,8 @@
   .route-map{height:min(52vh,460px);min-height:260px;background:var(--surface-2);touch-action:none;z-index:0;}
   .route-map .leaflet-control-attribution{font-size:10px;background:color-mix(in srgb, var(--surface) 80%, transparent);color:var(--muted);}
   .route-map .leaflet-control-attribution a{color:var(--muted);}
-  [data-theme="dark"] .route-map.style-detailed .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.7);}
+  /* The map stays light in dark mode (easier to read outdoors), just dimmed a little. */
+  [data-theme="dark"] .route-map .leaflet-tile-pane{filter:brightness(.86) saturate(.9);}
   .map-tools{position:absolute;top:10px;right:10px;z-index:500;display:flex;flex-direction:column;gap:8px;}
   .map-tools .icon-btn{background:var(--surface);color:var(--text);box-shadow:var(--shadow);border:1px solid var(--border);}
   .map-tools .icon-btn:disabled{opacity:.4;cursor:default;}
@@ -1045,7 +1046,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-07.22";
+const APP_VERSION = "2026-12-07.23";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -2540,18 +2541,19 @@ const ROUTE_PACE_KEY = "lobeokonomi-route-pace";
 const ROUTE_VIEW_KEY = "lobeokonomi-route-view";
 const ROUTE_STYLE_KEY = "lobeokonomi-route-map-style";
 
-/* Map styles. "Clean" uses OpenFreeMap's calm vector styles (Positron in
-   light mode, Dark in dark mode), drawn with MapLibre; free, no API key.
-   MapLibre is only loaded when the clean style is used. If it can't load
-   or the phone has no WebGL, the map falls back to "Detailed": the standard
-   OpenStreetMap map with every path and label, colour-inverted in dark mode. */
+/* Map styles. The default uses OpenFreeMap's Liberty style: a colourful
+   outdoor-friendly vector map (green parks, blue water, clear paths), drawn
+   with MapLibre; free, no API key. It stays light in both themes, dimmed a
+   little in dark mode. MapLibre is only loaded when this style is shown. If
+   it can't load or the phone has no WebGL, the map falls back to "Detailed":
+   the standard OpenStreetMap map with every path and label. */
 const MAPLIBRE_JS = "https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js";
 const MAPLIBRE_CSS = "https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css";
 const MAPLIBRE_LEAFLET_JS = "https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js";
 const MAP_STYLES = {
   clean: {
-    label: "Clean map",
-    url: theme => theme === "dark" ? "https://tiles.openfreemap.org/styles/dark" : "https://tiles.openfreemap.org/styles/positron"
+    label: "Standard map",
+    url: () => "https://tiles.openfreemap.org/styles/liberty"
   },
   detailed: {
     label: "Detailed map",
@@ -2608,7 +2610,7 @@ async function applyMapStyle(){
         '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}});
     }catch(e){
       if(token !== mapStyleToken) return;
-      setRouteStatus("Clean map unavailable – showing detailed map", 3000);
+      setRouteStatus("Standard map unavailable – showing detailed map", 3000);
       style = "detailed";
     }
   }
