@@ -531,6 +531,21 @@
         </div>
         <div id="cumulativeChart" class="chart-box"></div>
       </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="titles">
+            <h2>Running economy</h2>
+            <p class="sub" id="economySummary"></p>
+          </div>
+        </div>
+        <div id="economyChart" class="chart-box"></div>
+        <div class="chart-legend">
+          <span><i class="dot" style="background:var(--accent);opacity:.6"></i>Weekly</span>
+          <span><i class="dash" style="border-color:var(--accent-2);opacity:1"></i>4-week trend</span>
+        </div>
+        <p class="hint">Metres covered per heartbeat: higher means the same pace at a lower heart rate. Hills, heat and interval sessions lower it, so watch the trend rather than single weeks. Uses runs of 2 km or more with heart rate.</p>
+      </div>
     </div>
   </section>
 
@@ -753,7 +768,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-07.9";
+const APP_VERSION = "2026-12-07.10";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -1184,6 +1199,7 @@ function renderTrips(){
         const paceStr = km > 0 ? formatMMSS((seconds/60)/km) : "";
         meta = `<b>${timeStr || ""}</b>${paceStr ? `<br>${paceStr} /km` : ""}`;
       }
+      if(trip && trip.hr > 0) meta += `<br>${Math.round(trip.hr)} bpm`;
       row.innerHTML = `
         <div class="run-date">${date
           ? `<span class="dow">${weekdayName(date)}</span><span class="day">${formatDayMonth(date)}</span>`
@@ -1467,10 +1483,140 @@ function renderCumulativeChart(){
   });
 }
 
+/* ---------- Running economy (metres per heartbeat) ---------- */
+// Distance covered per heartbeat: distance ÷ (minutes × average heart rate).
+// A higher value means covering more ground for the same effort. Only runs
+// with heart rate, a moving time and at least 2 km are used.
+const ECONOMY_MIN_KM = 2;
+function economyOf(trips){
+  let metres = 0, beats = 0, minutes = 0, n = 0;
+  trips.forEach(tr => {
+    if(!tr || typeof tr !== "object" || !(tr.hr > 0)) return;
+    const km = parseDecimal(tripValue(tr)), sec = tripSeconds(tr);
+    if(!(km >= ECONOMY_MIN_KM) || !(sec > 0)) return;
+    metres += km * 1000;
+    beats += (sec / 60) * tr.hr;
+    minutes += sec / 60;
+    n++;
+  });
+  return n ? {mpb: metres / beats, hr: beats / minutes, runs: n} : null;
+}
+function tripsOfWeeks(keys){
+  return keys.flatMap(k => data.tripsByWeek[k] ? data.tripsByWeek[k].trips : []);
+}
+function tripMpb(tr){
+  const e = economyOf([tr]);
+  return e ? e.mpb : null;
+}
+function formatMpb(v){ return formatNumber(v, 2); }
+
+// Axis that doesn't start at zero, so small changes in economy are visible.
+function yAxisRange(lo, hi, padL, padT, plotH, W, padR, digits){
+  if(hi - lo < 1e-6){ lo -= 0.05; hi += 0.05; }
+  // Steps of 1, 2 or 5 (not 2.5), so labels with few decimals stay evenly spaced
+  let step = niceStep(hi - lo, 4);
+  const pow = 10 ** Math.floor(Math.log10(step));
+  if(Math.abs(step / pow - 2.5) < 1e-9) step = 2 * pow;
+  const bottom = Math.floor(lo / step) * step;
+  const top = Math.ceil(hi / step) * step;
+  const grid = cssVar("--border"), text = cssVar("--muted");
+  let svg = "";
+  for(let v = bottom; v <= top + step/1000; v += step){
+    const y = padT + plotH - ((v - bottom)/(top - bottom))*plotH;
+    svg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W-padR}" y2="${y.toFixed(1)}" stroke="${grid}" stroke-width="1" stroke-dasharray="3 4"/>`;
+    svg += `<text x="${padL-8}" y="${(y+4).toFixed(1)}" text-anchor="end" font-size="11" fill="${text}">${formatNumber(v, digits)}</text>`;
+  }
+  return {bottom, top, svg};
+}
+
+function renderEconomyChart(){
+  const container = document.getElementById("economyChart");
+  if(!container) return;
+  const summary = document.getElementById("economySummary");
+  const range = getChartWeekRange();
+  const weekly = range.map(k => economyOf(tripsOfWeeks([k])));
+  // 4-week rolling value, combining the runs of each week and the 3 before it
+  const rolling = range.map(k => economyOf(tripsOfWeeks([0,1,2,3].map(i => addDays(k, -7*i)))));
+  const idx = range.map((k,i) => i).filter(i => weekly[i]);
+
+  if(idx.length === 0){
+    container.innerHTML = `<div class="empty-state">No heart-rate data in this range yet. Runs need a heart-rate sensor (watch or chest strap) for this chart.</div>`;
+    summary.textContent = "";
+    return;
+  }
+
+  // Summary: the last 4 weeks compared with the 4 weeks before
+  const last4 = economyOf(tripsOfWeeks([0,1,2,3].map(i => addDays(CURRENT_WEEK_START, -7*i))));
+  const prev4 = economyOf(tripsOfWeeks([4,5,6,7].map(i => addDays(CURRENT_WEEK_START, -7*i))));
+  if(last4){
+    let txt = `Last 4 weeks: ${formatMpb(last4.mpb)} m per heartbeat`;
+    if(prev4){
+      const ch = (last4.mpb / prev4.mpb - 1) * 100;
+      txt += ` · ${formatPct(ch)} vs the 4 weeks before`;
+    }
+    summary.textContent = txt;
+  } else {
+    summary.textContent = "Metres per heartbeat. Higher means more efficient.";
+  }
+
+  const {W, H} = chartSize(container);
+  const padL = 40, padB = 26, padT = 10, padR = 10;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const vals = [...idx.map(i => weekly[i].mpb), ...range.map((k,i) => rolling[i] ? rolling[i].mpb : null).filter(v => v !== null)];
+  const axis = yAxisRange(Math.min(...vals), Math.max(...vals), padL, padT, plotH, W, padR, 2);
+  const slot = plotW / range.length;
+  const xAt = i => padL + slot*i + slot/2;
+  const yAt = v => padT + plotH - ((v - axis.bottom)/(axis.top - axis.bottom))*plotH;
+
+  const dotColor = cssVar("--accent");
+  const lineColor = cssVar("--accent-2");
+  const textColor = cssVar("--muted");
+  const dots = idx.map(i => `<circle cx="${xAt(i).toFixed(1)}" cy="${yAt(weekly[i].mpb).toFixed(1)}" r="${range.length > 30 ? 2.5 : 3.5}" fill="${dotColor}" fill-opacity="0.55"></circle>`).join("");
+  // Rolling line, broken where there is no heart-rate data at all
+  let lineD = "", pen = false;
+  range.forEach((k, i) => {
+    if(!rolling[i]){ pen = false; return; }
+    lineD += `${pen ? "L" : "M"}${xAt(i).toFixed(1)},${yAt(rolling[i].mpb).toFixed(1)} `;
+    pen = true;
+  });
+  const maxLabels = Math.max(2, Math.floor(plotW / 34));
+  const labelEvery = Math.max(1, Math.ceil(range.length / maxLabels));
+  let labels = "";
+  range.forEach((k, i) => {
+    if((range.length - 1 - i) % labelEvery === 0){
+      labels += `<text x="${xAt(i).toFixed(1)}" y="${H-8}" text-anchor="middle" font-size="11" fill="${textColor}">${isoWeekNumber(k)}</text>`;
+    }
+  });
+
+  container.innerHTML = `
+    <svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="Running economy per week">
+      ${axis.svg}
+      ${dots}
+      <path d="${lineD}" fill="none" stroke="${lineColor}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"></path>
+      <line class="chart-guide" x1="0" x2="0" y1="${padT}" y2="${padT + plotH}" stroke="${textColor}" stroke-opacity="0.5" stroke-dasharray="3 3" style="display:none"/>
+      <circle class="chart-marker" r="5" fill="${dotColor}" stroke="${cssVar("--surface")}" stroke-width="2" style="display:none"></circle>
+      ${labels}
+    </svg>`;
+
+  const svg = container.querySelector("svg");
+  const guide = svg.querySelector(".chart-guide"), marker = svg.querySelector(".chart-marker");
+  attachChartInteraction(svg, idx.length, j => xAt(idx[j]), j => {
+    const i = idx[j], w = weekly[i], r = rolling[i];
+    const x = xAt(i), y = yAt(w.mpb);
+    guide.setAttribute("x1", x); guide.setAttribute("x2", x); guide.style.display = "";
+    marker.setAttribute("cx", x); marker.setAttribute("cy", y); marker.style.display = "";
+    let html = `<b>Week ${isoWeekNumber(range[i])}</b> <span class="muted">${formatWeekRange(range[i])}</span><br>` +
+      `<b>${formatMpb(w.mpb)} m/beat</b> <span class="muted">· ${w.runs} run${w.runs === 1 ? "" : "s"} · avg ${Math.round(w.hr)} bpm</span>`;
+    if(r) html += `<br><span class="muted">4-week trend ${formatMpb(r.mpb)} m/beat</span>`;
+    return {x, y, html};
+  });
+}
+
 function renderCharts(){
   hideChartTooltip();
   renderWeeklyChart();
   renderCumulativeChart();
+  renderEconomyChart();
   renderChartRangeControls();
 }
 
