@@ -1017,7 +1017,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-07.16";
+const APP_VERSION = "2026-12-07.17";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -2934,13 +2934,15 @@ async function routeThrough(points){
 }
 
 // Waypoints (start … start) for a shape of the given size and direction.
-function shapePoints(start, size, bearing){
+// `jitter` nudges the loop points a little so "Try another" varies the shape.
+function shapePoints(start, size, bearing, jitter){
   if(gen.shape === "outback") return [start, offsetPoint(start, size, bearing), start];
-  // Circle of radius `size` whose edge passes through the start.
+  // Five points round a circle of radius `size` whose edge passes through the
+  // start, so the route goes round rather than out and back.
   const centre = offsetPoint(start, size, bearing);
   const back = (bearing + 180) % 360; // direction from centre to start
   const pts = [start];
-  [90, 180, 270].forEach(a => pts.push(offsetPoint(centre, size, back + a + (Math.random()*24 - 12))));
+  [60, 120, 180, 240, 300].forEach((a, i) => pts.push(offsetPoint(centre, size, back + a + ((jitter && jitter[i]) || 0))));
   pts.push(start);
   return pts;
 }
@@ -2948,6 +2950,104 @@ function straightKm(points){
   let km = 0;
   for(let i = 1; i < points.length; i++) km += haversineKm([points[i-1].lat, points[i-1].lng], [points[i].lat, points[i].lng]);
   return km;
+}
+
+// Grid cell (~20 m) for a coordinate, used to find where a path meets itself.
+function cellKey(c, dx, dy){
+  const size = 0.00018;
+  return `${Math.floor(c[0]/size) + (dx||0)}:${Math.floor(c[1]*Math.cos(c[0]*Math.PI/180)/size) + (dy||0)}`;
+}
+
+// Cuts out dead ends: wherever the path comes back to a point it passed a
+// little earlier (a waypoint off the main paths, a detour into a cul-de-sac),
+// the bit in between is dropped. Big returns, like the end of the loop
+// coming home, are kept.
+function removeSpurs(coords){
+  const total = coordsKm(coords);
+  const maxSpur = Math.min(total * 0.35, 3);
+  const out = [], cum = [], cells = new Map();
+  coords.forEach(p => {
+    if(out.length){
+      let cut = -1;
+      for(let dx = -1; dx <= 1 && cut < 0; dx++) for(let dy = -1; dy <= 1; dy++){
+        (cells.get(cellKey(p, dx, dy)) || []).forEach(k => {
+          if(k >= out.length - 2 || (cut >= 0 && k >= cut)) return;
+          const back = cum[out.length-1] + haversineKm(out[out.length-1], p) - cum[k];
+          if(haversineKm(out[k], p) < 0.015 && back > 0.04 && back < maxSpur) cut = k;
+        });
+      }
+      if(cut >= 0){ out.length = cut + 1; cum.length = cut + 1; }
+    }
+    cum.push(out.length ? cum[out.length-1] + haversineKm(out[out.length-1], p) : 0);
+    out.push(p);
+    const key = cellKey(p);
+    if(!cells.has(key)) cells.set(key, []);
+    cells.get(key).push(out.length - 1);
+  });
+  return out;
+}
+
+// Share of the route that runs along a stretch it has already used.
+function overlapShare(coords){
+  const step = 0.015, samples = [];
+  for(let i = 1; i < coords.length; i++){
+    const d = haversineKm(coords[i-1], coords[i]);
+    const n = Math.max(1, Math.ceil(d / step));
+    for(let j = 0; j < n; j++){
+      const f = j / n;
+      samples.push([coords[i-1][0] + (coords[i][0]-coords[i-1][0])*f, coords[i-1][1] + (coords[i][1]-coords[i-1][1])*f]);
+    }
+  }
+  const seen = new Map();
+  let repeated = 0;
+  samples.forEach((s, i) => {
+    const key = cellKey(s);
+    const first = seen.get(key);
+    if(first === undefined) seen.set(key, i);
+    else if(i - first > 8) repeated++;
+  });
+  return samples.length ? repeated / samples.length : 0;
+}
+
+// Splits one path into `parts` segments of about equal length, with a
+// draggable waypoint at each split.
+function splitPath(coords, parts){
+  const cum = [0];
+  for(let i = 1; i < coords.length; i++) cum.push(cum[i-1] + haversineKm(coords[i-1], coords[i]));
+  const total = cum[cum.length-1];
+  const cuts = [0];
+  for(let k = 1; k < parts; k++){
+    const want = total * k / parts;
+    let idx = cum.findIndex(v => v >= want);
+    if(idx <= cuts[cuts.length-1]) idx = cuts[cuts.length-1] + 1;
+    if(idx < coords.length - 1) cuts.push(idx);
+  }
+  cuts.push(coords.length - 1);
+  const waypoints = cuts.map(i => ({lat: coords[i][0], lng: coords[i][1]}));
+  const segments = cuts.slice(1).map((c, k) => ({coords: coords.slice(cuts[k], c + 1), straight: false, pending: false}));
+  return {waypoints, segments};
+}
+
+// One loop attempt in a given direction, resized until the cleaned-up path
+// is close to the target. Returns {coords, km, overlap} or null.
+async function loopCandidate(start, target, bearing){
+  const jitter = [0,0,0,0,0].map(() => Math.random()*16 - 8);
+  const unit = straightKm(shapePoints(start, 1, bearing, jitter));
+  let size = target / unit / 1.3; // paths wind more than straight lines
+  let best = null;
+  for(let i = 0; i < 4; i++){
+    const pts = shapePoints(start, size, bearing, jitter);
+    const res = await routeThrough(pts);
+    if(!res) return best;
+    const s = roundLL([start.lat, start.lng]);
+    const coords = removeSpurs([s, ...res.coords, s]);
+    const km = coordsKm(coords);
+    if(!best || Math.abs(km - target) < Math.abs(best.km - target)) best = {coords, km};
+    if(Math.abs(km / target - 1) < 0.04) break;
+    size *= target / Math.max(km, 0.1);
+  }
+  if(best) best.overlap = overlapShare(best.coords);
+  return best;
 }
 
 function genStartPoint(){
@@ -2978,48 +3078,60 @@ async function generateRoute(newDirection){
     gen.bearing = Math.random() * 360;
     setRouteStatus("Generating route…");
 
-    // Paths wind more than straight lines, so start a bit smaller (÷1.3).
-    const unit = straightKm(shapePoints(start, 1, gen.bearing)); // straight km per 1 km of size
-    let size = target / unit / 1.3;
-    let best = null;
-    for(let i = 0; i < 5; i++){
-      const pts = shapePoints(start, size, gen.bearing);
-      // An out & back only needs the way out; the way back is the same path.
-      const res = await routeThrough(gen.shape === "outback" ? pts.slice(0, 2) : pts);
-      if(!res){ best = null; break; }
-      const km = gen.shape === "outback" ? res.km * 2 : res.km;
-      if(!best || Math.abs(km - target) < Math.abs(best.km - target)) best = {pts, km};
-      if(Math.abs(km / target - 1) < 0.04) break;
-      size *= target / km;
-    }
-
-    let segments;
-    let pts;
-    if(best){
-      pts = best.pts;
-      if(gen.shape === "outback"){
-        const out = await fetchSegment(pts[0], pts[1], true);
-        segments = [{...out, pending: false}, {coords: out.coords.slice().reverse(), straight: out.straight, pending: false}];
-      }else{
-        const results = await Promise.all(pts.slice(1).map((p, i) => fetchSegment(pts[i], p, true)));
-        segments = results.map(r => ({...r, pending: false}));
+    let result = null; // {waypoints, segments}
+    let foundKm = null;
+    if(gen.shape === "loop"){
+      // Try three directions at once and keep the one that is closest to the
+      // length and repeats the least path.
+      const tries = await Promise.all([0, 120, 240].map(off => loopCandidate(start, target, (gen.bearing + off) % 360)));
+      const score = c => Math.abs(c.km / target - 1) + 1.5 * c.overlap;
+      const best = tries.filter(Boolean).sort((a, b) => score(a) - score(b))[0];
+      if(best){
+        result = splitPath(best.coords, 6);
+        foundKm = best.km;
       }
     }else{
+      const unit = straightKm(shapePoints(start, 1, gen.bearing));
+      let size = target / unit / 1.3;
+      let best = null;
+      for(let i = 0; i < 5; i++){
+        const pts = shapePoints(start, size, gen.bearing);
+        const res = await routeThrough(pts.slice(0, 2)); // the way back is the same path
+        if(!res) break;
+        const km = res.km * 2;
+        if(!best || Math.abs(km - target) < Math.abs(best.km - target)) best = {pts, km};
+        if(Math.abs(km / target - 1) < 0.04) break;
+        size *= target / km;
+      }
+      if(best){
+        const out = await fetchSegment(best.pts[0], best.pts[1], true);
+        result = {
+          waypoints: best.pts.map(p => ({lat: p.lat, lng: p.lng})),
+          segments: [{...out, pending: false}, {coords: out.coords.slice().reverse(), straight: out.straight, pending: false}]
+        };
+        foundKm = best.km;
+      }
+    }
+
+    if(!result){
       // No path-finding available: a straight-line shape of the right length.
-      pts = shapePoints(start, target / unit, gen.bearing);
-      segments = pts.slice(1).map((p, i) => ({coords: [roundLL([pts[i].lat, pts[i].lng]), roundLL([p.lat, p.lng])], straight: true, pending: false}));
+      const unit = straightKm(shapePoints(start, 1, gen.bearing));
+      const pts = shapePoints(start, target / unit, gen.bearing);
+      result = {
+        waypoints: pts.map(p => ({lat: p.lat, lng: p.lng})),
+        segments: pts.slice(1).map((p, i) => ({coords: [roundLL([pts[i].lat, pts[i].lng]), roundLL([p.lat, p.lng])], straight: true, pending: false}))
+      };
       hint.textContent = "Couldn't reach the path finder, so this is a straight-line route. Try again when online.";
     }
-    route.waypoints = pts.map(p => ({lat: p.lat, lng: p.lng}));
-    route.segments = segments;
+    route.waypoints = result.waypoints;
+    route.segments = result.segments;
     document.getElementById("routeNameInput").value = "";
     routeChanged();
     route.map.fitBounds(L.latLngBounds(routeCoords()), {padding: [30, 30]});
     setRouteStatus(null);
-    if(best){
+    if(foundKm !== null){
       const km = coordsKm(routeCoords());
-      const off = Math.abs(km / target - 1);
-      hint.textContent = off > 0.1
+      hint.textContent = Math.abs(km / target - 1) > 0.1
         ? `Closest found: ${formatKm(km, 1)} km. Try another, or drag a point to adjust.`
         : "Not quite right? Try another direction, or drag a point to adjust.";
     }
