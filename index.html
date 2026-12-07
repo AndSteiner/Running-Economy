@@ -879,7 +879,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-07.13";
+const APP_VERSION = "2026-12-07.14";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -2761,6 +2761,8 @@ async function updateGear(token, force = false){
   if(ids.size === 0 || !token || !navigator.onLine) return;
   data.strava.gear = data.strava.gear || {};
   const now = Date.now();
+  // A new app version may come with an updated worker: try again straight away
+  if(data.strava.gearCheckedVersion !== APP_VERSION){ data.strava.gearBlockedUntil = 0; data.strava.gearCheckedVersion = APP_VERSION; }
   if(!force && (data.strava.gearBlockedUntil || 0) > now) return;
   let changed = false;
   for(const id of ids){
@@ -2771,10 +2773,10 @@ async function updateGear(token, force = false){
     try{ body = await res.json(); }catch(e){}
     if(res.status === 404 && body && body.message === "not found"){
       // The worker doesn't have the /gear route yet
-      data.strava.gearStatus = "worker"; data.strava.gearBlockedUntil = now + 6*3600*1000; changed = true; break;
+      data.strava.gearStatus = "worker"; data.strava.gearBlockedUntil = now + 3600*1000; changed = true; break;
     }
     if(res.status === 401 || res.status === 403){
-      data.strava.gearStatus = "scope"; data.strava.gearBlockedUntil = now + 6*3600*1000; changed = true; break;
+      data.strava.gearStatus = "scope"; data.strava.gearBlockedUntil = now + 3600*1000; changed = true; break;
     }
     if(res.status === 429) break;
     if(!res.ok || !body){ continue; }
