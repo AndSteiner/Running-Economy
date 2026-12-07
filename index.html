@@ -28,6 +28,7 @@
     --accent-2:#34d399;
     --on-accent:#04212b;
     --danger:#f87171;
+    --warn:#fbbf24;
     --chart-line:#22c3e6;
     --overlay:rgba(2,6,14,.6);
     --shadow:0 12px 32px rgba(0,0,0,.35);
@@ -46,6 +47,7 @@
     --accent-2:#059669;
     --on-accent:#ffffff;
     --danger:#dc2626;
+    --warn:#d97706;
     --chart-line:#0891b2;
     --overlay:rgba(15,23,42,.35);
     --shadow:0 12px 32px rgba(15,23,42,.12);
@@ -235,19 +237,56 @@
   .stat .value{font-size:1.2rem;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums;letter-spacing:-.01em;white-space:nowrap;}
   .stat-row.three .stat .value{font-size:1.05rem;}
 
-  .week-nav{display:flex;align-items:center;gap:6px;margin-bottom:14px;}
-  .week-range-label{flex:1;font-weight:650;font-size:.92rem;text-align:center;font-variant-numeric:tabular-nums;}
-  .week-nav .icon-btn{background:var(--surface-2);}
+  .stat.wide{grid-column:1 / -1;}
 
-  .trips-list{display:flex;flex-direction:column;gap:6px;margin-bottom:4px;}
-  .trip-row{display:flex;gap:12px;align-items:center;background:var(--surface-2);border-radius:var(--radius-sm);padding:10px 12px;}
-  .trip-row .trip-label{width:52px;color:var(--muted);font-size:.84rem;font-weight:600;flex-shrink:0;font-variant-numeric:tabular-nums;}
-  .trip-row .trip-value{flex:1;font-size:.9rem;font-variant-numeric:tabular-nums;}
+  /* ---------- This week (hero) ---------- */
+  .week-nav{display:flex;align-items:center;gap:8px;margin-bottom:16px;}
+  .week-nav .icon-btn{background:var(--surface-2);color:var(--text);}
+  .week-title{flex:1;text-align:center;min-width:0;}
+  .week-name{font-weight:700;font-size:1.05rem;letter-spacing:-.01em;}
+  .week-range-label{color:var(--muted);font-size:.82rem;font-variant-numeric:tabular-nums;}
+  .hero{display:flex;align-items:center;gap:20px;}
+  .ring{position:relative;width:136px;height:136px;flex-shrink:0;}
+  .ring svg{width:100%;height:100%;transform:rotate(-90deg);display:block;}
+  .ring-track{fill:none;stroke:var(--surface-2);stroke-width:11;}
+  .ring-fill{fill:none;stroke:url(#ringGrad);stroke-width:11;stroke-linecap:round;transition:stroke-dashoffset .5s ease;}
+  .ring.over .ring-fill{stroke:var(--warn);}
+  .ring-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+  .ring-value{font-size:1.9rem;font-weight:750;letter-spacing:-.03em;line-height:1.05;font-variant-numeric:tabular-nums;}
+  .ring-unit{font-size:.78rem;color:var(--muted);font-weight:600;}
+  .hero-stats{flex:1;display:flex;flex-direction:column;gap:12px;min-width:0;}
+  .kv .label{font-size:.7rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;}
+  .kv .value{font-size:1.12rem;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em;}
+  .hero-card .hint{text-align:center;}
 
-  .progress-wrap{margin-top:16px;}
-  .progress-bar{height:10px;border-radius:999px;background:var(--surface-2);overflow:hidden;}
-  .progress-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--accent),var(--accent-2));transition:width .35s ease;}
-  .progress-labels{display:flex;justify-content:space-between;font-size:.8rem;color:var(--muted);margin-top:6px;font-variant-numeric:tabular-nums;}
+  .section-head{display:flex;align-items:center;justify-content:space-between;margin:18px 0 8px;font-size:.72rem;font-weight:650;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;}
+  .link-btn{background:none;border:none;color:var(--accent);font-size:.82rem;font-weight:650;cursor:pointer;padding:6px 0;text-transform:none;letter-spacing:0;}
+  .link-btn[hidden]{display:none;}
+
+  .runs-list{display:flex;flex-direction:column;}
+  .run-row{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--border);}
+  .run-row:first-child{border-top:none;}
+  .run-date{width:58px;flex-shrink:0;line-height:1.2;}
+  .run-date .dow{display:block;font-size:.72rem;font-weight:650;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;}
+  .run-date .day{display:block;font-size:.9rem;font-weight:600;}
+  .run-km{flex:1;font-size:1.15rem;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em;}
+  .run-km small{font-size:.75rem;font-weight:600;color:var(--muted);margin-left:2px;}
+  .run-meta{text-align:right;font-size:.82rem;color:var(--muted);line-height:1.35;font-variant-numeric:tabular-nums;}
+  .run-meta b{color:var(--text);font-weight:600;}
+
+  /* ---------- Weekly log ---------- */
+  .log-list{display:flex;flex-direction:column;}
+  .log-row{display:grid;grid-template-columns:1fr auto 84px;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--border);}
+  .log-row:first-child{border-top:none;}
+  .log-row.current{margin:0 -10px;padding:11px 10px;border-radius:var(--radius-sm);border-top-color:transparent;background:color-mix(in srgb, var(--accent) 8%, transparent);}
+  .log-row.current + .log-row{border-top-color:transparent;}
+  .lr-title{font-weight:650;font-size:.92rem;}
+  .lr-dates{font-size:.78rem;color:var(--muted);font-variant-numeric:tabular-nums;}
+  .lr-km{text-align:right;font-variant-numeric:tabular-nums;}
+  .lr-kmval{font-weight:700;font-size:.98rem;}
+  .lr-limit{font-size:.74rem;color:var(--muted);}
+  .lr-pct{text-align:right;}
+  .lr-pct .pill{min-width:72px;text-align:center;font-variant-numeric:tabular-nums;}
 
   .conv-pair{display:flex;align-items:flex-end;gap:10px;}
   .conv-pair .field{flex:1;min-width:0;}
@@ -301,7 +340,7 @@
     .sheet-grabber{display:none;}
   }
   @media(prefers-reduced-motion:reduce){
-    .sheet, .sheet-overlay, .progress-fill{transition:none;}
+    .sheet, .sheet-overlay, .ring-fill{transition:none;}
   }
 
   .group-label{font-size:.72rem;font-weight:650;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:18px 4px 8px;}
@@ -353,57 +392,52 @@
   <!-- ================= LOG ================= -->
   <section class="page" data-page="0" data-key="log" aria-label="Log">
     <div class="wrap">
-      <div class="card">
-        <div class="card-head">
-          <div class="titles">
-            <h2>This week's runs</h2>
-            <p class="sub">Your runs for the week, fetched from Strava.</p>
-          </div>
-        </div>
+      <div class="card hero-card">
         <div class="week-nav">
           <button class="icon-btn" id="prevWeekBtn" aria-label="Previous week"><svg class="icon"><use href="#i-left"/></svg></button>
-          <span id="weekRangeLabel" class="week-range-label"></span>
+          <div class="week-title">
+            <div class="week-name" id="weekName"></div>
+            <div class="week-range-label" id="weekRangeLabel"></div>
+          </div>
           <button class="icon-btn" id="nextWeekBtn" aria-label="Next week"><svg class="icon"><use href="#i-right"/></svg></button>
-          <button class="btn secondary small" id="todayWeekBtn">Today</button>
         </div>
-        <div class="trips-list" id="tripsList"></div>
-        <div class="progress-wrap">
-          <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
-          <div class="progress-labels">
-            <span id="progressPct">0%</span>
-            <span id="progressText">0 / 0 km</span>
+
+        <div class="hero">
+          <div class="ring" id="ring">
+            <svg viewBox="0 0 120 120" aria-hidden="true">
+              <defs><linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--accent-2)"/></linearGradient></defs>
+              <circle class="ring-track" cx="60" cy="60" r="52"/>
+              <circle class="ring-fill" id="ringFill" cx="60" cy="60" r="52"/>
+            </svg>
+            <div class="ring-center">
+              <div class="ring-value" id="totalDone">0</div>
+              <div class="ring-unit">km</div>
+            </div>
+          </div>
+          <div class="hero-stats">
+            <div class="kv"><div class="label">Target</div><div class="value" id="goalValue">–</div></div>
+            <div class="kv"><div class="label">Remaining</div><div class="value" id="totalLeft">–</div></div>
+            <div class="kv"><div class="label">Time</div><div class="value" id="totalTime">–</div></div>
           </div>
         </div>
         <p class="hint" id="goalNote"></p>
-        <div class="stat-row three">
-          <div class="stat"><div class="label">Done</div><div class="value" id="totalDone">0 km</div></div>
-          <div class="stat"><div class="label">Remaining</div><div class="value" id="totalLeft">0 km</div></div>
-          <div class="stat"><div class="label">Time</div><div class="value" id="totalTime">–</div></div>
+
+        <div class="section-head">
+          <span>Runs</span>
+          <button class="link-btn" id="todayWeekBtn">Back to this week</button>
         </div>
+        <div class="runs-list" id="tripsList"></div>
       </div>
 
       <div class="card">
         <div class="card-head">
           <div class="titles">
             <h2>Weekly log</h2>
-            <p class="sub">Weekly totals from your Strava runs. Increase and the 10% limit are based on the week before.</p>
+            <p class="sub">Change from the week before, and the 10% limit for each week.</p>
           </div>
           <button class="icon-btn" id="openLogSettingsBtn" aria-label="Log settings" title="Log settings"><svg class="icon"><use href="#i-settings"/></svg></button>
         </div>
-        <div class="table-scroll">
-          <table id="logTable">
-            <thead>
-              <tr>
-                <th>Week</th>
-                <th>Period</th>
-                <th>Km</th>
-                <th>Increase</th>
-                <th>Allowed</th>
-              </tr>
-            </thead>
-            <tbody id="logBody"></tbody>
-          </table>
-        </div>
+        <div class="log-list" id="logBody"></div>
       </div>
 
       <div class="card">
@@ -414,11 +448,11 @@
           </div>
         </div>
         <div class="stat-row">
-          <div class="stat"><div class="label">Weeks logged</div><div class="value" id="statWeeks">0</div></div>
           <div class="stat"><div class="label">Total distance</div><div class="value" id="statTotalKm">0 km</div></div>
+          <div class="stat"><div class="label">Weeks logged</div><div class="value" id="statWeeks">0</div></div>
           <div class="stat"><div class="label">Longest week</div><div class="value" id="statLongest">0 km</div></div>
           <div class="stat"><div class="label">Longest run</div><div class="value" id="statLongestTrip">0 km</div></div>
-          <div class="stat"><div class="label">Avg. increase</div><div class="value" id="statAvgIncrease">–</div></div>
+          <div class="stat wide"><div class="label">Avg. weekly change (completed weeks)</div><div class="value" id="statAvgIncrease">–</div></div>
         </div>
       </div>
     </div>
@@ -659,7 +693,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-07.1";
+const APP_VERSION = "2026-12-07.2";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -687,8 +721,8 @@ const STRINGS = {
   page_log: "Log", page_tools: "Tools", page_charts: "Charts",
   log_empty: "No weeks yet. Connect Strava in Settings to fetch your runs.",
   log_empty_connected: "No runs recorded yet. Tap \"Fetch new runs\" in Settings.",
-  today_badge: "now", log_in_progress: "in progress",
-  goal_note: "Goal: {goal} km (10% more than the week before)",
+  log_in_progress: "in progress",
+  goal_note: "Target: 10% more than last week ({goal} km).",
   goal_note_none: "No goal yet: there is no data for the week before.",
   trips_empty: "No runs this week. Connect Strava in Settings.",
   trips_empty_connected: "No runs recorded this week.",
@@ -767,6 +801,43 @@ function formatShortYearDate(dateStr){
   const [y, m, d] = dateStr.split("-");
   return `${d}/${m}/${y.slice(2)}`;
 }
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const WEEKDAYS = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+function dateParts(dateStr){
+  const [y,m,d] = dateStr.split("-").map(Number);
+  return {y, m, d};
+}
+// "7 Dec", or "7 Dec 2025" when not in the current year (or when forced)
+function formatDayMonth(dateStr, withYear){
+  const {y,m,d} = dateParts(dateStr);
+  const showYear = withYear || y !== new Date().getFullYear();
+  return `${d} ${MONTHS[m-1]}${showYear ? " " + y : ""}`;
+}
+// "7–13 Dec", "30 Nov – 6 Dec", "29 Dec 2025 – 4 Jan 2026"
+function formatWeekRange(startStr){
+  const endStr = addDays(startStr, 6);
+  const a = dateParts(startStr), b = dateParts(endStr);
+  const thisYear = new Date().getFullYear();
+  if(a.y !== b.y) return `${formatDayMonth(startStr, true)} – ${formatDayMonth(endStr, true)}`;
+  const yr = b.y !== thisYear ? ` ${b.y}` : "";
+  if(a.m === b.m) return `${a.d}–${b.d} ${MONTHS[b.m-1]}${yr}`;
+  return `${a.d} ${MONTHS[a.m-1]} – ${b.d} ${MONTHS[b.m-1]}${yr}`;
+}
+function weekdayName(dateStr){
+  return WEEKDAYS[new Date(dateStr + "T00:00:00").getDay()];
+}
+function formatKm(v, digits = 1){
+  return (Math.round(v * 10**digits) / 10**digits).toFixed(digits);
+}
+// Percentage change from one week to the next; null when there's nothing to compare with.
+function weekChangePct(current, previous){
+  if(previous === null || previous === undefined || !(previous > 0)) return null;
+  return (current / previous - 1) * 100;
+}
+function formatPct(pct){
+  return `${pct >= 0 ? "+" : "−"}${Math.abs(pct).toFixed(1)}%`;
+}
+
 // ISO 8601 week number for a given date.
 function isoWeekNumber(dateStr){
   const d = new Date(dateStr + "T00:00:00");
@@ -931,15 +1002,13 @@ function getChartWeekRange(){
 }
 
 function renderLog(){
-  const body = document.getElementById("logBody");
-  body.innerHTML = "";
+  const list = document.getElementById("logBody");
+  list.innerHTML = "";
   const range = getWeekRange(); // chronological (oldest → newest)
 
   if(range.length === 0){
-    const tr = document.createElement("tr");
     const emptyKey = data.strava.refreshToken ? "log_empty_connected" : "log_empty";
-    tr.innerHTML = `<td colspan="5" class="empty-state">${t(emptyKey)}</td>`;
-    body.appendChild(tr);
+    list.innerHTML = `<div class="empty-state">${t(emptyKey)}</div>`;
     updateOverallStats();
     return;
   }
@@ -953,30 +1022,31 @@ function renderLog(){
     const weekStart = range[i];
     const actual = values[i];
     const prevActual = i > 0 ? values[i-1] : null;
-    const end = addDays(weekStart, 6);
-    const isToday = weekStart === CURRENT_WEEK_START;
+    const isCurrent = weekStart === CURRENT_WEEK_START;
+    const pct = weekChangePct(actual, prevActual);
 
     let pctHtml = '<span class="pill neutral">–</span>';
-    let allowedHtml = '<span class="pill neutral">–</span>';
-    if(prevActual !== null && prevActual > 0){
-      allowedHtml = `<span class="pill neutral">${(prevActual*1.1).toFixed(1)}</span>`;
-      const pct = (actual/prevActual - 1) * 100;
+    if(isCurrent){
+      // The current week isn't over yet – a change (e.g. −100% on Monday morning) means nothing
+      pctHtml = `<span class="pill neutral">${t("log_in_progress")}</span>`;
+    } else if(pct !== null){
       const color = pctColor(pct);
-      // The current week isn't over yet – an increase (e.g. -100% on Monday morning) makes no sense
-      if(isToday) pctHtml = `<span class="pill neutral">${t("log_in_progress")}</span>`;
-      else pctHtml = `<span class="pill" style="background:color-mix(in srgb, ${color} 18%, transparent);color:${color};">${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%</span>`;
+      pctHtml = `<span class="pill" style="background:color-mix(in srgb, ${color} 18%, transparent);color:${color};">${formatPct(pct)}</span>`;
     }
+    const limitHtml = (prevActual !== null && prevActual > 0)
+      ? `<div class="lr-limit">limit ${formatKm(prevActual * 1.1)}</div>` : "";
 
-    const tr = document.createElement("tr");
-    if(isToday) tr.classList.add("today-row");
-    tr.innerHTML = `
-      <td>${isoWeekNumber(weekStart)}${isToday ? ` <span class="pill ok">${t("today_badge")}</span>` : ""}</td>
-      <td>${formatShortYearDate(weekStart)}–${formatShortYearDate(end)}</td>
-      <td>${actual.toFixed(1)}</td>
-      <td>${pctHtml}</td>
-      <td>${allowedHtml}</td>
+    const row = document.createElement("div");
+    row.className = "log-row" + (isCurrent ? " current" : "");
+    row.innerHTML = `
+      <div class="lr-week">
+        <div class="lr-title">${isCurrent ? "This week" : "Week " + isoWeekNumber(weekStart)}</div>
+        <div class="lr-dates">${isCurrent ? "Week " + isoWeekNumber(weekStart) + " · " : ""}${formatWeekRange(weekStart)}</div>
+      </div>
+      <div class="lr-km"><div class="lr-kmval">${formatKm(actual)} km</div>${limitHtml}</div>
+      <div class="lr-pct">${pctHtml}</div>
     `;
-    body.appendChild(tr);
+    list.appendChild(row);
   }
   updateOverallStats();
 }
@@ -987,11 +1057,14 @@ function updateOverallStats(){
   const totalKm = actuals.reduce((s,v) => s+v, 0);
   const longest = actuals.length ? Math.max(...actuals) : 0;
 
-  let increases = [];
-  keys.forEach((k, i) => {
-    if(i === 0) return;
-    const prev = actuals[i-1];
-    if(prev > 0) increases.push((actuals[i]/prev - 1) * 100);
+  // Average week-on-week change, using the same consecutive weeks as the log
+  // (empty weeks count as 0 km) and leaving out the unfinished current week.
+  const range = getWeekRange();
+  const increases = [];
+  range.forEach((k, i) => {
+    if(i === 0 || k === CURRENT_WEEK_START) return;
+    const pct = weekChangePct(weekTripsTotal(k) ?? 0, weekTripsTotal(range[i-1]) ?? 0);
+    if(pct !== null) increases.push(pct);
   });
   const avgIncrease = increases.length ? increases.reduce((s,v) => s+v, 0) / increases.length : null;
 
@@ -999,11 +1072,10 @@ function updateOverallStats(){
   const longestTrip = allTrips.length ? Math.max(...allTrips) : 0;
 
   document.getElementById("statWeeks").textContent = actuals.length;
-  document.getElementById("statTotalKm").textContent = totalKm.toFixed(1) + " km";
-  document.getElementById("statLongest").textContent = longest.toFixed(1) + " km";
-  document.getElementById("statLongestTrip").textContent = longestTrip.toFixed(1) + " km";
-  document.getElementById("statAvgIncrease").textContent =
-    avgIncrease === null ? "–" : (avgIncrease >= 0 ? "+" : "") + avgIncrease.toFixed(1) + "%";
+  document.getElementById("statTotalKm").textContent = formatKm(totalKm) + " km";
+  document.getElementById("statLongest").textContent = formatKm(longest) + " km";
+  document.getElementById("statLongestTrip").textContent = formatKm(longestTrip) + " km";
+  document.getElementById("statAvgIncrease").textContent = avgIncrease === null ? "–" : formatPct(avgIncrease);
 }
 
 /* ---------- This week's runs (read-only, from Strava) ---------- */
@@ -1015,9 +1087,13 @@ function computedGoalFor(weekStart){
 }
 
 function renderTrips(){
-  const end = addDays(viewedWeekStart, 6);
+  const isCurrent = viewedWeekStart === CURRENT_WEEK_START;
+  const diffWeeks = Math.round((new Date(CURRENT_WEEK_START) - new Date(viewedWeekStart)) / (7*24*3600*1000));
+  document.getElementById("weekName").textContent =
+    isCurrent ? "This week" : diffWeeks === 1 ? "Last week" : diffWeeks === -1 ? "Next week" : `Week ${isoWeekNumber(viewedWeekStart)}`;
   document.getElementById("weekRangeLabel").textContent =
-    `${formatShortDate(viewedWeekStart)} – ${formatDate(end)}`;
+    `${isCurrent || Math.abs(diffWeeks) === 1 ? "Week " + isoWeekNumber(viewedWeekStart) + " · " : ""}${formatWeekRange(viewedWeekStart)}`;
+  document.getElementById("todayWeekBtn").hidden = isCurrent;
 
   const week = viewedWeek();
   const list = document.getElementById("tripsList");
@@ -1029,24 +1105,22 @@ function renderTrips(){
   } else {
     week.trips.forEach((trip, i) => {
       const row = document.createElement("div");
-      row.className = "trip-row";
+      row.className = "run-row";
       const date = tripDate(trip);
-      const label = date ? formatShortDate(date) : t("trip_generic", {n: i+1});
-      const value = tripValue(trip);
+      const km = parseDecimal(tripValue(trip));
       const seconds = tripSeconds(trip);
-      let detail = `${value} km`;
+      let meta = "";
       if(seconds !== null){
-        const km = parseDecimal(value);
         const timeStr = formatDuration(seconds);
-        if(timeStr) detail += ` · ${timeStr}`;
-        if(km > 0){
-          const paceStr = formatMMSS((seconds/60)/km);
-          if(paceStr) detail += ` · ${paceStr}/km`;
-        }
+        const paceStr = km > 0 ? formatMMSS((seconds/60)/km) : "";
+        meta = `<b>${timeStr || ""}</b>${paceStr ? `<br>${paceStr} /km` : ""}`;
       }
       row.innerHTML = `
-        <span class="trip-label" title="${date ? formatDate(date) : ""}">${label}</span>
-        <span class="trip-value">${detail}</span>
+        <div class="run-date">${date
+          ? `<span class="dow">${weekdayName(date)}</span><span class="day">${formatDayMonth(date)}</span>`
+          : `<span class="day">${t("trip_generic", {n: i+1})}</span>`}</div>
+        <div class="run-km">${km !== null ? km.toFixed(2) : "–"}<small>km</small></div>
+        <div class="run-meta">${meta}</div>
       `;
       list.appendChild(row);
     });
@@ -1054,28 +1128,31 @@ function renderTrips(){
   updateTripStats();
 }
 
+const RING_CIRCUMFERENCE = 2 * Math.PI * 52;
 function updateTripStats(){
   const week = viewedWeek();
   const total = week.trips.reduce((sum, t) => sum + (parseDecimal(tripValue(t)) || 0), 0);
   const totalSeconds = week.trips.reduce((sum, t) => sum + (tripSeconds(t) || 0), 0);
   const goal = computedGoalFor(viewedWeekStart);
   const left = goal !== null ? goal - total : null;
-  const pct = (goal !== null && goal > 0) ? Math.min(100, (total/goal)*100) : 0;
+  const frac = (goal !== null && goal > 0) ? Math.min(1, total/goal) : 0;
+  const over = left !== null && left < 0;
 
-  document.getElementById("totalDone").textContent = total.toFixed(1) + " km";
-  document.getElementById("totalLeft").textContent = goal !== null ? Math.max(0, left).toFixed(1) + " km" : "–";
-  document.getElementById("totalTime").textContent = totalSeconds > 0 ? formatDuration(totalSeconds) : "–";
-  document.getElementById("progressFill").style.width = pct.toFixed(1) + "%";
-  document.getElementById("progressPct").textContent = pct.toFixed(0) + "%";
-  document.getElementById("progressText").textContent = goal !== null
-    ? `${total.toFixed(1)} / ${goal.toFixed(1)} km`
-    : `${total.toFixed(1)} km`;
-
+  document.getElementById("totalDone").textContent = formatKm(total);
+  document.getElementById("goalValue").textContent = goal !== null ? formatKm(goal) + " km" : "–";
   const leftEl = document.getElementById("totalLeft");
-  leftEl.style.color = (left !== null && left < 0) ? "var(--accent-2)" : "";
+  leftEl.textContent = left === null ? "–" : over ? `${formatKm(-left)} km over` : formatKm(left) + " km";
+  leftEl.style.color = over ? "var(--warn)" : "";
+  document.getElementById("totalTime").textContent = totalSeconds > 0 ? formatDuration(totalSeconds) : "–";
+
+  const ringFill = document.getElementById("ringFill");
+  ringFill.style.strokeDasharray = RING_CIRCUMFERENCE.toFixed(2);
+  ringFill.style.strokeDashoffset = (RING_CIRCUMFERENCE * (1 - frac)).toFixed(2);
+  ringFill.style.opacity = frac > 0 ? "1" : "0";
+  document.getElementById("ring").classList.toggle("over", over);
 
   document.getElementById("goalNote").textContent = goal !== null
-    ? t("goal_note", {goal: goal.toFixed(1)})
+    ? t("goal_note", {goal: formatKm(goal)})
     : t("goal_note_none");
 }
 document.getElementById("prevWeekBtn").addEventListener("click", () => {
