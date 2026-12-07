@@ -549,7 +549,7 @@ const STRINGS = {
     log_col_actual: "Km", log_col_increase: "Stigning", log_col_allowed: "Tilladt",
     log_empty: "Ingen uger endnu — forbind Strava under Indstillinger for at hente dine løbeture.",
     log_empty_connected: "Ingen løbeture registreret endnu. Tryk \"Hent nye løbeture\" under Indstillinger → Strava.",
-    today_badge: "i dag",
+    today_badge: "i dag", log_in_progress: "i gang",
     overview_heading: "Oversigt",
     overview_sub: "Samlet status på tværs af alle uger i loggen.",
     stat_weeks: "Uger logget", stat_totalkm: "Km i alt", stat_longest_week: "Længste uge",
@@ -630,7 +630,7 @@ const STRINGS = {
     log_col_actual: "Km", log_col_increase: "Increase", log_col_allowed: "Allowed",
     log_empty: "No weeks yet — connect Strava under Settings to fetch your runs.",
     log_empty_connected: "No runs recorded yet. Tap \"Fetch new runs\" under Settings → Strava.",
-    today_badge: "today",
+    today_badge: "today", log_in_progress: "in progress",
     overview_heading: "Overview",
     overview_sub: "Combined status across all weeks in the log.",
     stat_weeks: "Weeks logged", stat_totalkm: "Total km", stat_longest_week: "Longest week",
@@ -792,12 +792,12 @@ function isoWeekNumber(dateStr){
 const PCT_COLOR_STOPS = [
   {p: 0,   c: [94, 166, 117]},  // blød grøn
   {p: 10,  c: [21, 128, 61]},   // fuld grøn (--accent-2)
-  {p: 55,  c: [217, 119, 6]},   // orange (midtpunkt)
-  {p: 100, c: [220, 38, 38]},   // rød (--danger)
+  {p: 20,  c: [217, 119, 6]},   // orange (midtpunkt)
+  {p: 30,  c: [220, 38, 38]},   // rød (--danger)
 ];
 function pctColor(pct){
   if(pct === null || isNaN(pct) || pct < 0) return cssVar("--muted");
-  if(pct >= 100) return "rgb(220,38,38)";
+  if(pct >= 30) return "rgb(220,38,38)";
   let lo = PCT_COLOR_STOPS[0], hi = PCT_COLOR_STOPS[PCT_COLOR_STOPS.length-1];
   for(let i=0;i<PCT_COLOR_STOPS.length-1;i++){
     if(pct >= PCT_COLOR_STOPS[i].p && pct <= PCT_COLOR_STOPS[i+1].p){
@@ -970,7 +970,9 @@ function renderLog(){
       allowedHtml = `<span class="pill neutral">${(prevActual*1.1).toFixed(1)}</span>`;
       const pct = (actual/prevActual - 1) * 100;
       const color = pctColor(pct);
-      pctHtml = `<span class="pill" style="background:color-mix(in srgb, ${color} 18%, transparent);color:${color};">${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%</span>`;
+      // Indeværende uge er ikke slut endnu – en stigning (fx -100% mandag morgen) giver ikke mening
+      if(isToday) pctHtml = `<span class="pill neutral">${t("log_in_progress")}</span>`;
+      else pctHtml = `<span class="pill" style="background:color-mix(in srgb, ${color} 18%, transparent);color:${color};">${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%</span>`;
     }
 
     const tr = document.createElement("tr");
