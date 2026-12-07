@@ -1096,7 +1096,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-07.24";
+const APP_VERSION = "2026-12-07.25";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -3118,21 +3118,29 @@ async function sendRouteToGarmin(){
    the kilometre the user picked, using OpenStreetMap data from the Overpass
    API, and makes the route go through it. The best place is the one that
    balances being near the chosen kilometre with a short detour. */
-const OVERPASS_URLS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
+// Public Overpass servers, tried in turn. They are busy and rate-limit per
+// IP address, so the app asks only once per route (see placesNearRoute).
+const OVERPASS_URLS = [
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.private.coffee/api/interpreter",
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter"
+];
 const STOP_TYPES = {
   food: {
     label: "Food & drink",
     query: '["shop"~"^(supermarket|convenience|kiosk)$"]',
+    match: tags => /^(supermarket|convenience|kiosk)$/.test(tags.shop || ""),
     kind: tags => ({supermarket: "Supermarket", convenience: "Kiosk", kiosk: "Kiosk"}[tags.shop] || "Shop")
   },
   wc: {
     label: "Toilet",
     query: '["amenity"="toilets"]["access"!~"^(private|customers|no)$"]',
+    match: tags => tags.amenity === "toilets" && !/^(private|customers|no)$/.test(tags.access || ""),
     kind: () => "Public toilet"
   }
 };
 const STOPS_KEY = "lobeokonomi-route-stops";
-const stops = {busy: false};
+const stops = {busy: false, cache: null};
 
 function stopIcon(type){
   const inner = type === "food" ? '<svg viewBox="0 0 24 24"><path d="M3 4h2.5l2.2 10.5h10.6L20.5 7H6.6"/><circle cx="9.5" cy="19" r="1.3"/><circle cx="17" cy="19" r="1.3"/></svg>' : "WC";
@@ -3174,77 +3182,88 @@ function cumulativeKm(coords){
   return cum;
 }
 
+// Runs a query on the first server that answers. Returns the elements, or
+// {error: "busy"} when every server is rate-limiting or overloaded, or
+// {error: "failed"} when none could be reached.
 async function overpassQuery(q){
+  let busy = false;
   for(const url of OVERPASS_URLS){
     try{
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 25000);
+      const timer = setTimeout(() => ctrl.abort(), 30000);
       const res = await fetch(url, {method: "POST", body: "data=" + encodeURIComponent(q), signal: ctrl.signal,
         headers: {"Content-Type": "application/x-www-form-urlencoded"}});
       clearTimeout(timer);
+      if(res.status === 429 || res.status === 504 || res.status === 503){ busy = true; continue; }
       if(!res.ok) continue;
       const json = await res.json();
       if(Array.isArray(json.elements)) return json.elements;
+      if(json.remark && /timeout|rate|memory/i.test(json.remark)) busy = true;
     }catch(e){}
   }
-  return null;
+  return {error: busy ? "busy" : "failed"};
 }
 
-// Finds the best place of one type near km `target` on the current route.
-// Returns {lat, lng, stop} or null (none found) or undefined (lookup failed).
-async function findStop(type, target){
-  const coords = routeCoords();
-  const cum = cumulativeKm(coords);
-  const total = cum[cum.length-1];
-  const t = Math.min(Math.max(target, 0.2), Math.max(total - 0.2, 0.2));
-  const half = Math.max(0.8, total * 0.15);
-  const from = Math.max(0, t - half), to = Math.min(total, t + half);
-
-  // Points every ~150 m along the stretch (with their km), used both as the
-  // line for Overpass "around" and to measure how far off the route a place is.
-  const samples = [];
+// Points every `stepKm` along a list of coordinates, with their km.
+function sampleRoute(coords, stepKm){
+  const cum = cumulativeKm(coords), out = [];
   for(let i = 1; i < coords.length; i++){
     const segKm = cum[i] - cum[i-1];
-    const n = Math.max(1, Math.ceil(segKm / 0.15));
+    const n = Math.max(1, Math.ceil(segKm / stepKm));
     for(let j = 0; j < n; j++){
-      const km = cum[i-1] + segKm * j / n;
-      if(km < from || km > to) continue;
       const f = j / n;
-      samples.push({km, c: [coords[i-1][0] + (coords[i][0]-coords[i-1][0])*f, coords[i-1][1] + (coords[i][1]-coords[i-1][1])*f]});
+      out.push({km: cum[i-1] + segKm * f, c: [coords[i-1][0] + (coords[i][0]-coords[i-1][0])*f, coords[i-1][1] + (coords[i][1]-coords[i-1][1])*f]});
     }
   }
-  if(samples.length < 2) return null;
-  const step = Math.ceil(samples.length / 120); // keep the request small
-  const line = samples.filter((_, i) => i % step === 0).map(x => [+x.c[0].toFixed(5), +x.c[1].toFixed(5)]);
-  const lineStr = line.map(c => `${c[0]},${c[1]}`).join(",");
+  if(coords.length) out.push({km: cum[cum.length-1], c: coords[coords.length-1]});
+  return out;
+}
 
-  for(const radius of [350, 800]){
-    const q = `[out:json][timeout:20];nwr${STOP_TYPES[type].query}(around:${radius},${lineStr});out center tags 60;`;
-    const els = await overpassQuery(q);
-    if(els === null) return undefined;
-    let best = null;
-    els.forEach(el => {
-      const lat = el.lat ?? el.center?.lat, lng = el.lon ?? el.center?.lon;
-      if(lat === undefined || lng === undefined) return;
-      // Nearest point of the stretch to this place.
-      let d = Infinity, at = t;
-      samples.forEach(x => {
-        const di = haversineKm(x.c, [lat, lng]);
-        if(di < d){ d = di; at = x.km; }
-      });
-      // Each km away from the chosen spot counts like 400 m of extra running.
-      const score = Math.abs(at - t) * 0.4 + d * 2;
-      if(!best || score < best.score){
-        const tags = el.tags || {};
-        best = {score, lat, lng, at, stop: {
-          type, name: tags.name || tags.brand || "", kind: STOP_TYPES[type].kind(tags),
-          hours: tags.opening_hours || (tags.fee === "yes" ? "Fee" : "")
-        }};
-      }
+// All shops and toilets within ~600 m of the whole route, in ONE request,
+// cached for the current route so adding stops again asks nothing new.
+async function placesNearRoute(coords){
+  const pts = sampleRoute(coords, 0.25);
+  // Reuse the last answer if this route stays within the area it covered
+  // (e.g. when stops are added again, which changes the route a little).
+  if(stops.cache && pts.every(x => stops.cache.line.some(c => haversineKm(c, x.c) < 0.25))) return stops.cache.places;
+  const step = Math.ceil(pts.length / 200); // keep the request small
+  const line = pts.filter((_, i) => i % step === 0).map(x => `${x.c[0].toFixed(5)},${x.c[1].toFixed(5)}`).join(",");
+  const q = `[out:json][timeout:25];(nwr${STOP_TYPES.food.query}(around:600,${line});nwr${STOP_TYPES.wc.query}(around:600,${line}););out center tags;`;
+  const els = await overpassQuery(q);
+  if(!Array.isArray(els)) return els;
+  const places = els.map(el => ({lat: el.lat ?? el.center?.lat, lng: el.lon ?? el.center?.lon, tags: el.tags || {}}))
+    .filter(pl => pl.lat !== undefined && pl.lng !== undefined);
+  stops.cache = {line: pts.map(x => x.c), places};
+  return places;
+}
+
+// Picks the best place of one type near km `target`, from `places` found
+// along `coords`. Returns {lat, lng, stop} or null.
+function pickStop(type, target, places, coords){
+  const samples = sampleRoute(coords, 0.1);
+  const total = samples.length ? samples[samples.length-1].km : 0;
+  const t = Math.min(Math.max(target, 0.2), Math.max(total - 0.2, 0.2));
+  const half = Math.max(0.8, total * 0.15);
+  const near = samples.filter(x => Math.abs(x.km - t) <= half);
+  let best = null;
+  places.filter(pl => STOP_TYPES[type].match(pl.tags)).forEach(pl => {
+    let d = Infinity, at = t;
+    near.forEach(x => {
+      const di = haversineKm(x.c, [pl.lat, pl.lng]);
+      if(di < d){ d = di; at = x.km; }
     });
-    if(best) return best;
-  }
-  return null;
+    if(d > 0.8) return; // too far off this part of the route
+    // Each km away from the chosen spot counts like 400 m of extra running.
+    const score = Math.abs(at - t) * 0.4 + d * 2;
+    if(!best || score < best.score){
+      const tags = pl.tags;
+      best = {score, lat: pl.lat, lng: pl.lng, stop: {
+        type, name: tags.name || tags.brand || "", kind: STOP_TYPES[type].kind(tags),
+        hours: tags.opening_hours || (tags.fee === "yes" ? "Fee" : "")
+      }};
+    }
+  });
+  return best;
 }
 
 // Makes the route pass through a found place: the segment at that point is
@@ -3283,11 +3302,19 @@ async function addStopsToRoute(wanted){
   const notes = [];
   try{
     await removeStops(wanted.map(w => w.type));
-    for(const w of wanted){
-      const found = await findStop(w.type, w.km);
-      if(found === undefined){ notes.push("Couldn't look up places right now. Try again in a moment."); break; }
-      if(found === null){ notes.push(`No ${w.type === "food" ? "supermarket or kiosk" : "public toilet"} found near ${formatKm(w.km, 1)} km.`); continue; }
-      await insertStop(found);
+    const coords = routeCoords();
+    const places = await placesNearRoute(coords);
+    if(!Array.isArray(places)){
+      notes.push(places.error === "busy"
+        ? "The place lookup service (OpenStreetMap Overpass) is busy right now. Try again in a minute."
+        : "Couldn't reach the place lookup service. Check your connection and try again.");
+    }else{
+      // Pick every stop on the route as it was, then add them from the end
+      // backwards so earlier detours don't shift the later ones.
+      const picks = wanted.map(w => ({w, found: pickStop(w.type, w.km, places, coords)}));
+      picks.filter(p => !p.found).forEach(p =>
+        notes.push(`No ${p.w.type === "food" ? "supermarket or kiosk" : "public toilet"} found near ${formatKm(p.w.km, 1)} km.`));
+      for(const p of picks.filter(p => p.found).reverse()) await insertStop(p.found);
     }
   }finally{
     stops.busy = false;
