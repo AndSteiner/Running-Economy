@@ -288,6 +288,20 @@
   .lr-pct{text-align:right;}
   .lr-pct .pill{min-width:72px;text-align:center;font-variant-numeric:tabular-nums;}
 
+  .calc-fields{display:flex;flex-direction:column;gap:12px;}
+  .calc-field label{display:flex;align-items:center;gap:6px;}
+  .calc-field .unit{font-weight:500;opacity:.75;}
+  .calc-tag{display:none;margin-left:auto;font-size:.68rem;font-weight:650;text-transform:uppercase;letter-spacing:.05em;color:var(--accent);}
+  .calc-field.calculated .calc-tag{display:inline;}
+  .calc-field.calculated input{border-color:color-mix(in srgb, var(--accent) 55%, transparent);background:color-mix(in srgb, var(--accent) 9%, var(--surface-2));font-weight:650;}
+  .calc-field input{font-size:18px;font-variant-numeric:tabular-nums;}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:-4px;}
+  .chip{min-height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);font-size:.82rem;font-weight:600;cursor:pointer;}
+  .chip.active{background:color-mix(in srgb, var(--accent) 18%, transparent);border-color:transparent;color:var(--accent);}
+  .calc-extra{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;}
+  .calc-extra:empty{display:none;}
+  .calc-error{color:var(--warn);}
+  .card-head .link-btn{margin-top:-4px;}
   .conv-pair{display:flex;align-items:flex-end;gap:10px;}
   .conv-pair .field{flex:1;min-width:0;}
   .conv-pair .eq{color:var(--muted);font-size:1.1rem;height:46px;display:flex;align-items:center;}
@@ -515,37 +529,40 @@
         <div class="card-head">
           <div class="titles">
             <h2>Pace calculator</h2>
-            <p class="sub">Fill in two fields, then tap what you want to calculate.</p>
+            <p class="sub">Fill in any two. The third is calculated as you type.</p>
           </div>
+          <button class="link-btn" id="clearPace">Clear</button>
         </div>
-        <div class="grid-3">
-          <div class="field">
-            <label for="paceInput">Pace (min/km)</label>
-            <input type="text" id="paceInput" placeholder="5:30" autocomplete="off">
-          </div>
-          <div class="field">
-            <label for="timeInput">Time (h:mm:ss)</label>
-            <input type="text" id="timeInput" placeholder="45:00" autocomplete="off">
-          </div>
-          <div class="field">
-            <label for="distInput">Distance (km)</label>
+        <div class="calc-fields">
+          <div class="field calc-field" data-calc="dist">
+            <label for="distInput">Distance <span class="unit">km</span><span class="calc-tag">calculated</span></label>
             <input type="text" id="distInput" placeholder="10" inputmode="decimal" autocomplete="off">
           </div>
+          <div class="chips" id="distChips">
+            <button class="chip" data-km="5">5K</button>
+            <button class="chip" data-km="10">10K</button>
+            <button class="chip" data-km="21.0975">Half</button>
+            <button class="chip" data-km="42.195">Marathon</button>
+          </div>
+          <div class="field calc-field" data-calc="time">
+            <label for="timeInput">Time <span class="unit">h:mm:ss</span><span class="calc-tag">calculated</span></label>
+            <input type="text" id="timeInput" placeholder="45:00" inputmode="numeric" autocomplete="off">
+          </div>
+          <div class="field calc-field" data-calc="pace">
+            <label for="paceInput">Pace <span class="unit">min/km</span><span class="calc-tag">calculated</span></label>
+            <input type="text" id="paceInput" placeholder="4:30" inputmode="numeric" autocomplete="off">
+          </div>
         </div>
-        <div class="actions-row">
-          <button class="btn small" id="calcPace">Pace</button>
-          <button class="btn small" id="calcTime">Time</button>
-          <button class="btn small" id="calcDist">Distance</button>
-          <button class="btn secondary small" id="clearPace" style="margin-left:auto;">Clear</button>
-        </div>
-        <p class="hint" id="paceError"></p>
+        <p class="hint calc-error" id="calcError"></p>
+        <div class="calc-extra" id="calcExtra"></div>
+        <p class="hint">Times can be typed as plain digits: 4530 is 45:30, 13000 is 1:30:00.</p>
       </div>
 
       <div class="card">
         <div class="card-head">
           <div class="titles">
             <h2>Unit conversion</h2>
-            <p class="sub">1 mile = 1.609344 km. Type in either field.</p>
+            <p class="sub">Type in either field. 1 mile = 1.609344 km.</p>
           </div>
         </div>
         <div class="conv-pair" style="margin-bottom:14px;">
@@ -553,7 +570,7 @@
             <label for="kmField">Kilometres</label>
             <input type="text" id="kmField" placeholder="10" inputmode="decimal" autocomplete="off">
           </div>
-          <div class="eq">=</div>
+          <div class="eq">⇄</div>
           <div class="field">
             <label for="milesField">Miles</label>
             <input type="text" id="milesField" placeholder="6.21" inputmode="decimal" autocomplete="off">
@@ -562,12 +579,12 @@
         <div class="conv-pair">
           <div class="field">
             <label for="paceKmField">Pace per km</label>
-            <input type="text" id="paceKmField" placeholder="5:00" autocomplete="off">
+            <input type="text" id="paceKmField" placeholder="5:00" inputmode="numeric" autocomplete="off">
           </div>
-          <div class="eq">=</div>
+          <div class="eq">⇄</div>
           <div class="field">
             <label for="paceMileField">Pace per mile</label>
-            <input type="text" id="paceMileField" placeholder="8:03" autocomplete="off">
+            <input type="text" id="paceMileField" placeholder="8:03" inputmode="numeric" autocomplete="off">
           </div>
         </div>
       </div>
@@ -712,7 +729,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-07.3";
+const APP_VERSION = "2026-12-07.4";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -746,9 +763,6 @@ const STRINGS = {
   trips_empty: "No runs this week. Connect Strava in Settings.",
   trips_empty_connected: "No runs recorded this week.",
   trip_generic: "Run {n}",
-  err_dist: "Fill in pace and time (e.g. 5:30 and 45:00).",
-  err_time: "Fill in pace and distance (e.g. 5:30 and 10).",
-  err_pace: "Fill in time and distance (e.g. 45:00 and 10).",
   strava_not_configured: "The Strava integration isn't set up yet (missing Client ID or Worker URL).",
   strava_connected: "Connected to Strava{name}.",
   strava_connected_as: " as {name}",
@@ -1484,39 +1498,113 @@ function formatHHMMSS(totalMinutes){
   return `${m}:${String(s).padStart(2,"0")}`;
 }
 
-function paceError(msg){
-  document.getElementById("paceError").textContent = msg;
+// Reads a time typed by the user. Accepts "45:30", "1:30:00", decimal minutes
+// ("5.5" or "5,5"), or plain digits packed from the right: "530" → 5:30,
+// "4530" → 45:30, "13000" → 1:30:00. One or two digits mean whole minutes.
+// Returns minutes, or null if it can't be read.
+function parseTimeInput(str){
+  if(str === null || str === undefined) return null;
+  const s = String(str).trim();
+  if(s === "") return null;
+  if(s.includes(":")) return parseHHMMSS(s);
+  if(/[.,]/.test(s)) return parseMMSS(s);
+  if(!/^\d+$/.test(s)) return null;
+  if(s.length <= 2) return parseInt(s, 10);
+  const sec = parseInt(s.slice(-2), 10);
+  const rest = s.slice(0, -2);
+  const min = parseInt(rest.slice(-2), 10);
+  const hrs = rest.length > 2 ? parseInt(rest.slice(0, -2), 10) : 0;
+  if(sec >= 60 || (hrs > 0 && min >= 60)) return null;
+  return hrs*60 + min + sec/60;
+}
+function trimNumber(v, digits){
+  return String(parseFloat(v.toFixed(digits)));
 }
 
-document.getElementById("calcDist").addEventListener("click", () => {
-  const pace = parseMMSS(document.getElementById("paceInput").value);
-  const time = parseHHMMSS(document.getElementById("timeInput").value);
-  if(pace === null || time === null || pace === 0){ paceError(t("err_dist")); return; }
-  const dist = time / pace;
-  document.getElementById("distInput").value = dist.toFixed(2);
-  paceError("");
+/* Fill in any two of distance, time and pace; the third is worked out live.
+   The two most recently edited fields are the inputs; the other one is the
+   result, marked "calculated". Editing the result makes it an input instead. */
+const calc = {
+  fields: {
+    dist: document.getElementById("distInput"),
+    time: document.getElementById("timeInput"),
+    pace: document.getElementById("paceInput")
+  },
+  order: [],       // most recently edited first
+  target: null     // the field currently holding a calculated value
+};
+function calcRead(key){
+  const v = calc.fields[key].value;
+  const n = key === "dist" ? parseDecimal(v) : parseTimeInput(v);
+  return (n !== null && n > 0) ? n : null;
+}
+function calcSetTarget(key, value){
+  document.querySelectorAll(".calc-field").forEach(f => f.classList.toggle("calculated", f.dataset.calc === key));
+  calc.target = key;
+  if(key) calc.fields[key].value = value;
+}
+function calcUpdate(){
+  const sources = calc.order.filter(k => k !== calc.target && calcRead(k) !== null).slice(0, 2);
+  if(sources.length === 2){
+    const target = ["dist","time","pace"].find(k => !sources.includes(k));
+    const dist = calcRead("dist"), time = calcRead("time"), pace = calcRead("pace");
+    let out = "";
+    if(target === "dist") out = trimNumber(time / pace, 2);
+    if(target === "time") out = formatHHMMSS(pace * dist);
+    if(target === "pace") out = formatMMSS(time / dist);
+    calcSetTarget(target, out);
+  } else if(calc.target){
+    // Not enough inputs any more: clear the old result rather than leave a stale value
+    const old = calc.target;
+    calcSetTarget(null);
+    calc.fields[old].value = "";
+  }
+  calcRenderExtra();
+  document.querySelectorAll("#distChips .chip").forEach(c => {
+    const d = calcRead("dist");
+    c.classList.toggle("active", d !== null && Math.abs(d - parseFloat(c.dataset.km)) < 0.001);
+  });
+}
+function calcRenderExtra(){
+  const box = document.getElementById("calcExtra");
+  const pace = calcRead("pace");
+  if(pace === null){ box.innerHTML = ""; return; }
+  box.innerHTML = `
+    <div class="stat"><div class="label">Speed</div><div class="value">${(60/pace).toFixed(1)} km/h</div></div>
+    <div class="stat"><div class="label">Pace per mile</div><div class="value">${formatMMSS(pace * KM_PER_MILE)} /mi</div></div>`;
+}
+Object.entries(calc.fields).forEach(([key, input]) => {
+  input.addEventListener("input", () => {
+    if(calc.target === key) calcSetTarget(null); // the user took over this field
+    calc.order = [key, ...calc.order.filter(k => k !== key)];
+    if(input.value.trim() === "") calc.order = calc.order.filter(k => k !== key);
+    // Something typed that can't be read (e.g. 75:60): leave everything as it is
+    // and say so, rather than overwriting what the user is typing.
+    const unreadable = input.value.trim() !== "" && calcRead(key) === null;
+    document.getElementById("calcError").textContent = unreadable
+      ? (key === "dist" ? "Can't read that distance." : "Can't read that time. Use e.g. 45:30 or 4530.") : "";
+    if(!unreadable) calcUpdate();
+  });
+  // Tidy plain-digit entries into a readable time when leaving the field
+  if(key !== "dist"){
+    input.addEventListener("blur", () => {
+      const v = parseTimeInput(input.value);
+      if(v !== null && !input.value.includes(":")) input.value = key === "time" ? formatHHMMSS(v) : formatMMSS(v);
+    });
+  }
 });
-document.getElementById("calcTime").addEventListener("click", () => {
-  const pace = parseMMSS(document.getElementById("paceInput").value);
-  const dist = parseDecimal(document.getElementById("distInput").value);
-  if(pace === null || dist === null){ paceError(t("err_time")); return; }
-  const time = pace * dist;
-  document.getElementById("timeInput").value = formatHHMMSS(time);
-  paceError("");
-});
-document.getElementById("calcPace").addEventListener("click", () => {
-  const time = parseHHMMSS(document.getElementById("timeInput").value);
-  const dist = parseDecimal(document.getElementById("distInput").value);
-  if(time === null || dist === null || dist === 0){ paceError(t("err_pace")); return; }
-  const pace = time / dist;
-  document.getElementById("paceInput").value = formatMMSS(pace);
-  paceError("");
+document.querySelectorAll("#distChips .chip").forEach(chip => {
+  chip.addEventListener("click", () => {
+    calc.fields.dist.value = trimNumber(parseFloat(chip.dataset.km), 4);
+    calc.fields.dist.dispatchEvent(new Event("input"));
+  });
 });
 document.getElementById("clearPace").addEventListener("click", () => {
-  document.getElementById("paceInput").value = "";
-  document.getElementById("timeInput").value = "";
-  document.getElementById("distInput").value = "";
-  paceError("");
+  Object.values(calc.fields).forEach(f => f.value = "");
+  calc.order = [];
+  document.getElementById("calcError").textContent = "";
+  calcSetTarget(null);
+  calcUpdate();
 });
 
 /* ---------- Unit conversion ---------- */
@@ -1524,23 +1612,27 @@ const kmField = document.getElementById("kmField");
 const milesField = document.getElementById("milesField");
 kmField.addEventListener("input", () => {
   const v = parseDecimal(kmField.value);
-  milesField.value = v === null ? "" : (v / KM_PER_MILE).toFixed(2);
+  milesField.value = v === null ? "" : trimNumber(v / KM_PER_MILE, 2);
 });
 milesField.addEventListener("input", () => {
   const v = parseDecimal(milesField.value);
-  kmField.value = v === null ? "" : (v * KM_PER_MILE).toFixed(2);
+  kmField.value = v === null ? "" : trimNumber(v * KM_PER_MILE, 2);
 });
 
 const paceKmField = document.getElementById("paceKmField");
 const paceMileField = document.getElementById("paceMileField");
 paceKmField.addEventListener("input", () => {
-  const v = parseMMSS(paceKmField.value);
+  const v = parseTimeInput(paceKmField.value);
   paceMileField.value = v === null ? "" : formatMMSS(v * KM_PER_MILE);
 });
 paceMileField.addEventListener("input", () => {
-  const v = parseMMSS(paceMileField.value);
+  const v = parseTimeInput(paceMileField.value);
   paceKmField.value = v === null ? "" : formatMMSS(v / KM_PER_MILE);
 });
+[paceKmField, paceMileField].forEach(f => f.addEventListener("blur", () => {
+  const v = parseTimeInput(f.value);
+  if(v !== null && !f.value.includes(":")) f.value = formatMMSS(v);
+}));
 
 /* ---------- Strava ---------- */
 function stravaRedirectUri(){
