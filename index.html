@@ -261,6 +261,37 @@
   .run-km small{font-size:.75rem;font-weight:600;color:var(--muted);margin-left:2px;}
   .run-meta{text-align:right;font-size:.82rem;color:var(--muted);line-height:1.35;font-variant-numeric:tabular-nums;}
   .run-meta b{color:var(--text);font-weight:600;}
+  .run-row.tappable{cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:10px;margin:0 -8px;padding-left:8px;padding-right:4px;}
+  .run-row.tappable:hover, .run-row.tappable:focus-visible{background:var(--surface-2);}
+  .run-row.tappable:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
+  .run-row svg.chev{width:16px;height:16px;color:var(--muted);flex-shrink:0;margin-left:-4px;}
+  .run-row .run-name{display:block;font-size:.74rem;font-weight:500;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:0;}
+  .run-km{min-width:0;}
+
+  .run-head{flex:1;min-width:0;}
+  .run-head h2{font-size:1.15rem;overflow-wrap:anywhere;}
+  .run-head .sub{margin:2px 0 0;}
+  .run-hero{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:4px 2px 4px;}
+  .run-hero .big{font-size:2.6rem;font-weight:750;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1;}
+  .run-hero small{font-size:.95rem;font-weight:650;color:var(--muted);margin-left:4px;}
+  .run-hero-side{text-align:right;}
+  .run-hero-side b{display:block;font-size:1.4rem;font-variant-numeric:tabular-nums;}
+  .run-hero-side span{font-size:.75rem;color:var(--muted);font-weight:600;}
+  .strava-link{text-decoration:none;display:inline-flex;align-items:center;}
+  .strava-link[hidden]{display:none;}
+
+  .shoes{display:flex;flex-direction:column;}
+  .shoe{padding:12px 0;border-top:1px solid var(--border);}
+  .shoe:first-child{border-top:none;padding-top:2px;}
+  .shoe-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;}
+  .shoe-name{font-weight:650;font-size:.92rem;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .shoe-km{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;}
+  .shoe-sub{font-size:.78rem;color:var(--muted);margin-top:2px;}
+  .shoe-bar{height:6px;border-radius:3px;background:var(--surface-3);margin-top:8px;overflow:hidden;}
+  .shoe-bar i{display:block;height:100%;border-radius:3px;}
+  .shoe-foot{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:12px;font-size:.82rem;color:var(--muted);font-weight:600;}
+  .shoe-foot select{width:auto;min-height:38px;}
+  #shoesCard[hidden]{display:none;}
 
   .sync-row{display:flex;align-items:center;justify-content:center;gap:4px;margin:10px -6px -8px;padding-top:6px;border-top:1px solid var(--border);font-size:.8rem;color:var(--muted);}
   .sync-row[hidden]{display:none;}
@@ -528,6 +559,27 @@
           <div class="stat wide"><div class="label">Avg. weekly change (completed weeks)</div><div class="value" id="statAvgIncrease">–</div></div>
         </div>
       </div>
+
+      <div class="card" id="shoesCard" hidden>
+        <div class="card-head">
+          <div class="titles">
+            <h2>Shoes</h2>
+            <p class="sub">Distance on each pair, from the shoe you pick on Strava.</p>
+          </div>
+        </div>
+        <div class="shoes" id="shoesList"></div>
+        <div class="shoe-foot">
+          <label for="shoeLimit">Replace at</label>
+          <select id="shoeLimit">
+            <option value="500">500 km</option>
+            <option value="600">600 km</option>
+            <option value="700">700 km</option>
+            <option value="800">800 km</option>
+            <option value="1000">1000 km</option>
+          </select>
+        </div>
+        <p class="hint" id="shoesHint"></p>
+      </div>
     </div>
   </section>
 
@@ -770,6 +822,25 @@
   </div>
 </div>
 
+<!-- ================= RUN DETAILS SHEET ================= -->
+<div class="sheet-overlay" id="runSheet" role="dialog" aria-modal="true" aria-labelledby="runTitle">
+  <div class="sheet">
+    <div class="sheet-grabber"></div>
+    <div class="sheet-head">
+      <div class="run-head"><h2 id="runTitle">Run</h2><p class="sub" id="runDateLabel"></p></div>
+      <button class="icon-btn" data-close-sheet aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="run-hero">
+      <div><span class="big" id="runKm">–</span><small>km</small></div>
+      <div class="run-hero-side"><b id="runPace">–</b><span>pace /km</span></div>
+    </div>
+    <div class="stat-row" id="runStats"></div>
+    <div class="actions-row" style="margin-top:16px;">
+      <a class="btn secondary strava-link" id="runStravaLink" target="_blank" rel="noopener">View on Strava</a>
+    </div>
+  </div>
+</div>
+
 <!-- ================= CHART SETTINGS SHEET ================= -->
 <div class="sheet-overlay" id="chartSettingsModal" role="dialog" aria-modal="true" aria-labelledby="chartSettingsTitle">
   <div class="sheet">
@@ -808,7 +879,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-07.11";
+const APP_VERSION = "2026-12-07.12";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -1230,6 +1301,13 @@ function renderTrips(){
     week.trips.forEach((trip, i) => {
       const row = document.createElement("div");
       row.className = "run-row";
+      if(trip && typeof trip === "object"){
+        row.classList.add("tappable");
+        row.tabIndex = 0;
+        row.setAttribute("role", "button");
+        row.addEventListener("click", () => openRunSheet(trip));
+        row.addEventListener("keydown", e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); openRunSheet(trip); } });
+      }
       const date = tripDate(trip);
       const km = parseDecimal(tripValue(trip));
       const seconds = tripSeconds(trip);
@@ -1244,9 +1322,12 @@ function renderTrips(){
         <div class="run-date">${date
           ? `<span class="dow">${weekdayName(date)}</span><span class="day">${formatDayMonth(date)}</span>`
           : `<span class="day">${t("trip_generic", {n: i+1})}</span>`}</div>
-        <div class="run-km">${km !== null ? formatKm(km, 2) : "–"}<small>km</small></div>
+        <div class="run-km">${km !== null ? formatKm(km, 2) : "–"}<small>km</small>${trip && trip.name ? `<span class="run-name"></span>` : ""}</div>
         <div class="run-meta">${meta}</div>
+        ${row.classList.contains("tappable") ? `<svg class="icon chev" aria-hidden="true"><use href="#i-right"/></svg>` : ""}
       `;
+      if(trip && trip.name) row.querySelector(".run-name").textContent = trip.name;
+      row.setAttribute("aria-label", `${trip && trip.name ? trip.name + ", " : ""}${km !== null ? formatKm(km, 2) + " km" : ""}${date ? ", " + weekdayName(date) + " " + formatDayMonth(date) : ""}`);
       list.appendChild(row);
     });
   }
@@ -1913,7 +1994,7 @@ document.getElementById("stravaConnectBtn").addEventListener("click", () => {
     redirect_uri: stravaRedirectUri(),
     response_type: "code",
     approval_prompt: "auto",
-    scope: "activity:read_all"
+    scope: "activity:read_all,profile:read_all"
   });
   location.href = `https://www.strava.com/oauth/authorize?${params}`;
 });
@@ -2057,7 +2138,8 @@ async function doStravaSync({full = false, reconcile = true} = {}){
       elapsed: typeof run.elapsed_time === "number" ? run.elapsed_time : null,
       elev: typeof run.total_elevation_gain === "number" ? run.total_elevation_gain : null,
       hr: typeof run.average_heartrate === "number" ? run.average_heartrate : null,
-      maxHr: typeof run.max_heartrate === "number" ? run.max_heartrate : null
+      maxHr: typeof run.max_heartrate === "number" ? run.max_heartrate : null,
+      gear: run.gear_id || null
     });
     const runSeconds = run => typeof run.moving_time === "number" ? run.moving_time : null;
 
@@ -2160,6 +2242,7 @@ async function doStravaSync({full = false, reconcile = true} = {}){
     if(removed > 0) msgParts.push(t("strava_removed", {n: removed}));
     const msg = msgParts.length ? msgParts.join(" ") : t("strava_none_new");
     stravaStatusMsg(msg);
+    updateGear(token).catch(() => {});
     if(imported > 0) syncFlash = t("strava_imported", {n: imported, plural: imported === 1 ? "" : "s"});
   }catch(err){
     stravaStatusMsg(t("strava_error", {msg: err.message}));
@@ -2624,6 +2707,138 @@ function renderInsights(){
   card.hidden = out.length === 0;
 }
 
+/* ---------- Run details ---------- */
+function openRunSheet(trip){
+  const km = parseDecimal(tripValue(trip));
+  const sec = tripSeconds(trip);
+  const date = tripDate(trip);
+  document.getElementById("runTitle").textContent = trip.name || "Run";
+  document.getElementById("runDateLabel").textContent = date
+    ? new Date(date + "T00:00:00").toLocaleDateString("en-GB", {weekday:"long", day:"numeric", month:"long", year:"numeric"})
+    : "";
+  document.getElementById("runKm").textContent = km !== null ? formatKm(km, 2) : "–";
+  document.getElementById("runPace").textContent = (sec > 0 && km > 0) ? formatMMSS((sec/60)/km) : "–";
+
+  const stats = [];
+  const add = (label, value) => { if(value !== null && value !== undefined && value !== "") stats.push([label, value]); };
+  add("Moving time", sec > 0 ? formatDuration(sec) : null);
+  add("Elapsed time", trip.elapsed > 0 ? formatDuration(trip.elapsed) : null);
+  add("Elevation gain", typeof trip.elev === "number" ? `${Math.round(trip.elev)} m` : null);
+  add("Avg heart rate", trip.hr > 0 ? `${Math.round(trip.hr)} bpm` : null);
+  add("Max heart rate", trip.maxHr > 0 ? `${Math.round(trip.maxHr)} bpm` : null);
+  const mpb = tripMpb(trip);
+  add("Economy", mpb ? `${formatMpb(mpb)} m/beat` : null);
+  if(trip.elapsed > 0 && sec > 0 && trip.elapsed - sec >= 60) add("Stopped", formatDuration(trip.elapsed - sec));
+  const shoe = trip.gear ? gearName(trip.gear) : null;
+  const box = document.getElementById("runStats");
+  box.innerHTML = "";
+  stats.forEach(([label, value]) => {
+    const el = document.createElement("div");
+    el.className = "stat";
+    el.innerHTML = `<div class="label"></div><div class="value"></div>`;
+    el.querySelector(".label").textContent = label;
+    el.querySelector(".value").textContent = value;
+    box.appendChild(el);
+  });
+  if(shoe){
+    const el = document.createElement("div");
+    el.className = "stat wide";
+    el.innerHTML = `<div class="label">Shoe</div><div class="value" style="font-size:1rem;white-space:normal;"></div>`;
+    el.querySelector(".value").textContent = shoe;
+    box.appendChild(el);
+  }
+  if(stats.length === 0 && !shoe) box.innerHTML = `<div class="stat wide"><div class="value" style="font-size:.9rem;font-weight:500;white-space:normal;color:var(--muted)">No further details for this run.</div></div>`;
+  const link = document.getElementById("runStravaLink");
+  link.hidden = trip.id == null;
+  if(trip.id != null) link.href = `https://www.strava.com/activities/${encodeURIComponent(trip.id)}`;
+  openSheet("runSheet");
+}
+
+/* ---------- Shoes ---------- */
+// Shoe names and Strava's own total distance come from the worker's /gear route.
+// The distance per shoe falls back to the runs stored here if names can't be fetched.
+const SHOE_LIMIT_KEY = "lobeokonomi-shoe-limit";
+let shoeLimit = parseInt(localStorage.getItem(SHOE_LIMIT_KEY) || "700", 10);
+const GEAR_REFRESH_MS = 12*3600*1000;
+function gearName(id){
+  const g = data.strava.gear && data.strava.gear[id];
+  return g && g.name ? g.name : null;
+}
+async function updateGear(token, force = false){
+  const ids = new Set();
+  Object.values(data.tripsByWeek).forEach(w => w.trips.forEach(tr => { if(tr && tr.gear) ids.add(tr.gear); }));
+  if(ids.size === 0 || !token || !navigator.onLine) return;
+  data.strava.gear = data.strava.gear || {};
+  const now = Date.now();
+  if(!force && (data.strava.gearBlockedUntil || 0) > now) return;
+  let changed = false;
+  for(const id of ids){
+    const known = data.strava.gear[id];
+    if(!force && known && now - (known.fetchedAt || 0) < GEAR_REFRESH_MS) continue;
+    const res = await fetch(`${STRAVA_WORKER_URL}/gear?id=${encodeURIComponent(id)}`, {headers: {"Authorization": `Bearer ${token}`}});
+    let body = null;
+    try{ body = await res.json(); }catch(e){}
+    if(res.status === 404 && body && body.message === "not found"){
+      // The worker doesn't have the /gear route yet
+      data.strava.gearStatus = "worker"; data.strava.gearBlockedUntil = now + 6*3600*1000; changed = true; break;
+    }
+    if(res.status === 401 || res.status === 403){
+      data.strava.gearStatus = "scope"; data.strava.gearBlockedUntil = now + 6*3600*1000; changed = true; break;
+    }
+    if(res.status === 429) break;
+    if(!res.ok || !body){ continue; }
+    const name = body.nickname || body.name || [body.brand_name, body.model_name].filter(Boolean).join(" ") || "Shoe";
+    data.strava.gear[id] = {name, km: typeof body.distance === "number" ? body.distance / 1000 : null, retired: !!body.retired, fetchedAt: now};
+    data.strava.gearStatus = "ok";
+    data.strava.gearBlockedUntil = 0;
+    changed = true;
+  }
+  if(changed){ saveData(); renderShoes(); }
+}
+function renderShoes(){
+  const card = document.getElementById("shoesCard");
+  const per = {};
+  Object.values(data.tripsByWeek).forEach(w => w.trips.forEach(tr => {
+    if(!tr || !tr.gear) return;
+    const p = per[tr.gear] = per[tr.gear] || {km: 0, runs: 0, last: ""};
+    p.km += parseDecimal(tripValue(tr)) || 0;
+    p.runs++;
+    const d = tripDate(tr) || "";
+    if(d > p.last) p.last = d;
+  }));
+  const gear = data.strava.gear || {};
+  const ids = Object.keys(per).filter(id => !(gear[id] && gear[id].retired)).sort((a,b) => per[b].last.localeCompare(per[a].last));
+  card.hidden = ids.length === 0;
+  if(card.hidden) return;
+  const list = document.getElementById("shoesList");
+  list.innerHTML = "";
+  ids.forEach((id, n) => {
+    const p = per[id], g = gear[id];
+    const km = g && typeof g.km === "number" ? g.km : p.km;
+    const frac = km / shoeLimit;
+    const color = frac >= 1 ? cssVar("--danger") : frac >= 0.85 ? cssVar("--warn") : cssVar("--accent-2");
+    const status = frac >= 1 ? " · time to replace" : frac >= 0.85 ? ` · about ${formatKm(shoeLimit - km, 0)} km left` : "";
+    const el = document.createElement("div");
+    el.className = "shoe";
+    el.innerHTML = `<div class="shoe-top"><span class="shoe-name"></span><span class="shoe-km">${formatKm(km, 0)} km</span></div>
+      <div class="shoe-sub">${p.runs} run${p.runs === 1 ? "" : "s"}${p.last ? " · last " + formatDayMonth(p.last) : ""}<span style="color:${color};font-weight:600">${status}</span></div>
+      <div class="shoe-bar"><i style="width:${Math.min(100, frac*100).toFixed(1)}%;background:${color}"></i></div>`;
+    el.querySelector(".shoe-name").textContent = g && g.name ? g.name : `Shoe ${n + 1}`;
+    list.appendChild(el);
+  });
+  const hint = document.getElementById("shoesHint");
+  hint.textContent =
+    data.strava.gearStatus === "worker" ? "Shoe names need the updated Strava worker. Distances are counted from your runs here." :
+    data.strava.gearStatus === "scope" ? "To show shoe names, disconnect and connect Strava again in Settings. Distances are counted from your runs here." :
+    "";
+}
+document.getElementById("shoeLimit").value = String(shoeLimit);
+document.getElementById("shoeLimit").addEventListener("change", e => {
+  shoeLimit = parseInt(e.target.value, 10);
+  localStorage.setItem(SHOE_LIMIT_KEY, String(shoeLimit));
+  renderShoes();
+});
+
 /* ---------- Connect prompt and offline state ---------- */
 function renderConnectCard(){
   document.getElementById("connectCard").hidden = !!data.strava.refreshToken || !stravaConfigured();
@@ -2642,6 +2857,7 @@ function renderAll(){
   renderTrips();
   renderInsights();
   renderConnectCard();
+  renderShoes();
   renderCharts();
   renderSettingsInputs();
 }
@@ -2659,7 +2875,7 @@ document.getElementById("versionFooter").textContent = `Version ${APP_VERSION}`;
 // to the front. Quick syncs are a single small request, so once a minute is
 // fine; the limit just avoids repeats when switching apps back and forth.
 const AUTO_SYNC_MIN_INTERVAL = 60*1000;
-const RUN_DETAILS_VERSION = 1;
+const RUN_DETAILS_VERSION = 2;
 async function autoSyncStravaIfDue(){
   if(!data.strava.refreshToken || !navigator.onLine) return;
   // Runs imported before heart rate etc. were stored: fetch the whole history

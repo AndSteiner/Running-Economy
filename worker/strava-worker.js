@@ -96,6 +96,22 @@ async function handleActivities(request) {
   });
 }
 
+// Shoe/bike details (name and total distance) for the shoe tracker.
+// Only Strava gear ids (letters and digits, e.g. "g12345") are passed on.
+async function handleGear(request) {
+  const auth = request.headers.get("Authorization");
+  if (!auth) return jsonResponse({ message: "missing Authorization header" }, 401);
+  const id = new URL(request.url).searchParams.get("id") || "";
+  if (!/^[A-Za-z0-9]{1,32}$/.test(id)) return jsonResponse({ message: "invalid gear id" }, 400);
+
+  const res = await fetch(`https://www.strava.com/api/v3/gear/${id}`, { headers: { Authorization: auth } });
+  const data = await res.text();
+  return new Response(data, {
+    status: res.status,
+    headers: { "Content-Type": "application/json", ...corsHeaders() },
+  });
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -106,6 +122,7 @@ export default {
       if (url.pathname === "/exchange" && request.method === "POST") return await handleExchange(request, env);
       if (url.pathname === "/refresh" && request.method === "POST") return await handleRefresh(request, env);
       if (url.pathname === "/activities" && request.method === "GET") return await handleActivities(request);
+      if (url.pathname === "/gear" && request.method === "GET") return await handleGear(request);
       return jsonResponse({ message: "not found" }, 404);
     } catch (err) {
       return jsonResponse({ message: err.message }, 500);
