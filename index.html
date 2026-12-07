@@ -503,6 +503,11 @@
   .stop-pin{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:2.5px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.45);font:800 9px/1 var(--font);color:#fff;}
   .stop-pin svg{width:14px;height:14px;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;}
   .stop-pin.food{background:#d97706;}
+  .leaflet-tooltip.stop-label{background:var(--surface);color:var(--text);border:1px solid var(--border-strong);border-radius:8px;
+    padding:2px 7px;font:700 11px/1.4 var(--font);box-shadow:0 1px 4px rgba(0,0,0,.35);white-space:nowrap;max-width:160px;overflow:hidden;text-overflow:ellipsis;}
+  .leaflet-tooltip.stop-label::before{display:none;}
+  .leaflet-tooltip.stop-label.food{border-left:3px solid #d97706;}
+  .leaflet-tooltip.stop-label.wc{border-left:3px solid #2563eb;}
   .stop-pin.wc{background:#2563eb;}
   .garmin-steps{margin:12px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:10px;font-size:.9rem;}
   .garmin-steps li::marker{color:var(--accent);font-weight:700;}
@@ -1091,7 +1096,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-07.27";
+const APP_VERSION = "2026-12-07.28";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -2902,7 +2907,11 @@ function drawRoute(){
       const cls = i === 0 ? "start" : (i === last ? "end" : "");
       const m = L.marker([w.lat, w.lng], {draggable: true, icon: w.stop ? stopIcon(w.stop.type) : waypointIcon(cls), zIndexOffset: w.stop ? 1200 : (cls ? 1000 : 500)});
       m.on("dragend", () => moveWaypoint(i, m.getLatLng()));
-      if(w.stop) m.bindPopup(stopPopupHtml(w.stop));
+      if(w.stop){
+        m.bindPopup(stopPopupHtml(w.stop));
+        // Always-visible name label next to the pin.
+        m.bindTooltip(escapeRouteText(stopLabel(w.stop)), {permanent: true, direction: "right", offset: [12, 0], className: "stop-label " + w.stop.type});
+      }
       m.addTo(route.layer);
     });
   }
@@ -3134,6 +3143,17 @@ const stops = {busy: false, tiles: new Map(), tileUrl: null};
 function stopIcon(type){
   const inner = type === "food" ? '<svg viewBox="0 0 24 24"><path d="M3 4h2.5l2.2 10.5h10.6L20.5 7H6.6"/><circle cx="9.5" cy="19" r="1.3"/><circle cx="17" cy="19" r="1.3"/></svg>' : "WC";
   return L.divIcon({className: "", html: `<div class="stop-pin ${type}">${inner}</div>`, iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -14]});
+}
+function stopLabel(st){ return st.name || (st.type === "wc" ? "Toilet" : st.kind); }
+// "Netto at 2,9 km · Toilet at 5,8 km" for the current route.
+function stopsSummary(){
+  let km = 0;
+  const parts = [];
+  route.waypoints.forEach((w, i) => {
+    if(i > 0) km += coordsKm(route.segments[i-1] ? route.segments[i-1].coords : []);
+    if(w.stop) parts.push(`${stopLabel(w.stop)} at ${formatKm(km, 1)} km`);
+  });
+  return parts.join(" · ");
 }
 function stopPopupHtml(st){
   return `<b>${escapeRouteText(st.name || STOP_TYPES[st.type].kind({}))}</b><br>${escapeRouteText(st.kind || "")}` +
@@ -3460,7 +3480,7 @@ function renderRouteStops(){
     setRouteStatus("Finding stops…");
     const note = await addStopsToRoute(wanted);
     setRouteStatus(null);
-    hint.textContent = note || "Stops added. Tap a stop below the map to see it.";
+    hint.textContent = note || `Stops: ${stopsSummary()}.`;
     if(route.map) route.map.fitBounds(L.latLngBounds(routeCoords()), {padding: [30, 30]});
   });
 })();
@@ -3748,7 +3768,7 @@ async function generateRoute(newDirection){
     if(foundKm !== null){
       const km = coordsKm(routeCoords());
       const withStops = wanted.length && route.waypoints.some(w => w.stop);
-      hint.textContent = stopNote ? stopNote : withStops ? `${formatKm(km, 1)} km including the detours to your stops.` : usesFerry
+      hint.textContent = stopNote ? stopNote : withStops ? `${formatKm(km, 1)} km. Stops: ${stopsSummary()}.` : usesFerry
         ? "Couldn't find a loop here without a ferry crossing. Try another, or move the start away from the water."
         : Math.abs(km / fullTarget - 1) > 0.1
         ? `Closest found: ${formatKm(km, 1)} km. Try another, or drag a point to adjust.`
