@@ -1091,7 +1091,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-07.26";
+const APP_VERSION = "2026-12-07.27";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -3110,32 +3110,26 @@ async function sendRouteToGarmin(){
 
 /* ---------- Stops on the way ----------
    Finds a supermarket/kiosk or a public toilet close to the route, around
-   the kilometre the user picked, using OpenStreetMap data from the Overpass
-   API, and makes the route go through it. The best place is the one that
-   balances being near the chosen kilometre with a short detour. */
-// Public Overpass servers, tried in turn. They are busy and rate-limit per
-// IP address, so the app asks only once per route (see placesNearRoute).
-const OVERPASS_URLS = [
-  "https://overpass-api.de/api/interpreter",
-  "https://overpass.private.coffee/api/interpreter",
-  "https://maps.mail.ru/osm/tools/overpass/api/interpreter"
-];
+   the kilometre the user picked, and makes the route go through it. The
+   best place balances being near the chosen kilometre with a short detour.
+   Places come from the OpenStreetMap points of interest inside OpenFreeMap's
+   vector map tiles (the same tiles as the map), read straight from the tile
+   files: a CDN with no API key and no rate limits, unlike search services
+   such as Overpass. Only the tiles along the relevant stretch are loaded. */
 const STOP_TYPES = {
   food: {
     label: "Food & drink",
-    query: '["shop"~"^(supermarket|convenience|kiosk)$"]',
-    match: tags => /^(supermarket|convenience|kiosk)$/.test(tags.shop || ""),
-    kind: tags => ({supermarket: "Supermarket", convenience: "Kiosk", kiosk: "Kiosk"}[tags.shop] || "Shop")
+    match: tags => /^(supermarket|convenience|kiosk)$/.test(tags.subclass || ""),
+    kind: tags => ({supermarket: "Supermarket", convenience: "Kiosk", kiosk: "Kiosk"}[tags.subclass] || "Shop")
   },
   wc: {
     label: "Toilet",
-    query: '["amenity"="toilets"]["access"!~"^(private|customers|no)$"]',
-    match: tags => tags.amenity === "toilets" && !/^(private|customers|no)$/.test(tags.access || ""),
-    kind: () => "Public toilet"
+    match: tags => tags.subclass === "toilets" || tags.class === "toilets",
+    kind: () => "Toilet"
   }
 };
 const STOPS_KEY = "lobeokonomi-route-stops";
-const stops = {busy: false, cache: null};
+const stops = {busy: false, tiles: new Map(), tileUrl: null};
 
 function stopIcon(type){
   const inner = type === "food" ? '<svg viewBox="0 0 24 24"><path d="M3 4h2.5l2.2 10.5h10.6L20.5 7H6.6"/><circle cx="9.5" cy="19" r="1.3"/><circle cx="17" cy="19" r="1.3"/></svg>' : "WC";
@@ -3177,28 +3171,6 @@ function cumulativeKm(coords){
   return cum;
 }
 
-// Runs a query on the first server that answers. Returns the elements, or
-// {error: "busy"} when every server is rate-limiting or overloaded, or
-// {error: "failed"} when none could be reached.
-async function overpassQuery(q){
-  let busy = false;
-  for(const url of OVERPASS_URLS){
-    try{
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 30000);
-      const res = await fetch(url, {method: "POST", body: "data=" + encodeURIComponent(q), signal: ctrl.signal,
-        headers: {"Content-Type": "application/x-www-form-urlencoded"}});
-      clearTimeout(timer);
-      if(res.status === 429 || res.status === 504 || res.status === 503){ busy = true; continue; }
-      if(!res.ok) continue;
-      const json = await res.json();
-      if(Array.isArray(json.elements)) return json.elements;
-      if(json.remark && /timeout|rate|memory/i.test(json.remark)) busy = true;
-    }catch(e){}
-  }
-  return {error: busy ? "busy" : "failed"};
-}
-
 // Points every `stepKm` along a list of coordinates, with their km.
 function sampleRoute(coords, stepKm){
   const cum = cumulativeKm(coords), out = [];
@@ -3214,43 +3186,147 @@ function sampleRoute(coords, stepKm){
   return out;
 }
 
-// All shops and toilets within ~600 m of the whole route, in ONE request,
-// cached for the current route so adding stops again asks nothing new.
-async function placesNearRoute(coords){
-  const pts = sampleRoute(coords, 0.25);
-  // Reuse the last answer if this route stays within the area it covered
-  // (e.g. when stops are added again, which changes the route a little).
-  if(stops.cache && pts.every(x => stops.cache.line.some(c => haversineKm(c, x.c) < 0.25))) return stops.cache.places;
-  const step = Math.ceil(pts.length / 200); // keep the request small
-  const line = pts.filter((_, i) => i % step === 0).map(x => `${x.c[0].toFixed(5)},${x.c[1].toFixed(5)}`).join(",");
-  const q = `[out:json][timeout:25];(nwr${STOP_TYPES.food.query}(around:600,${line});nwr${STOP_TYPES.wc.query}(around:600,${line}););out center tags;`;
-  const els = await overpassQuery(q);
-  if(!Array.isArray(els)) return els;
-  const places = els.map(el => ({lat: el.lat ?? el.center?.lat, lng: el.lon ?? el.center?.lon, tags: el.tags || {}}))
-    .filter(pl => pl.lat !== undefined && pl.lng !== undefined);
-  stops.cache = {line: pts.map(x => x.c), places};
-  return places;
+// ---- Reading places from vector map tiles ----
+const OFM_TILEJSON = "https://tiles.openfreemap.org/planet";
+const POI_ZOOM = 14; // the zoom where the tiles hold every point of interest
+const STOP_WINDOW_KM = 1.0; // a stop may be up to this far before/after the chosen km
+const STOP_MAX_OFF_KM = 0.6; // and at most this far from the route
+
+// The current tile address (OpenFreeMap versions its tiles), looked up once.
+async function ofmTileUrl(){
+  if(stops.tileUrl) return stops.tileUrl;
+  const res = await fetch(OFM_TILEJSON);
+  if(!res.ok) throw new Error("tilejson " + res.status);
+  const tj = await res.json();
+  if(!tj.tiles || !tj.tiles[0]) throw new Error("no tile url");
+  stops.tileUrl = tj.tiles[0];
+  return stops.tileUrl;
 }
 
-// All shops and toilets within `radiusKm` of the start, in ONE request, done
-// before generating so routes can be chosen with the stops in mind. Kept
-// for later: "Try another" from the same start asks nothing new.
-async function placesNearStart(start, radiusKm){
-  const r = Math.min(Math.max(radiusKm, 1), 10);
-  const c = stops.area;
-  if(c && haversineKm([c.lat, c.lng], [start.lat, start.lng]) + r <= c.r) return c.places;
-  const q = `[out:json][timeout:25];(nwr${STOP_TYPES.food.query}(around:${Math.round(r*1000)},${start.lat.toFixed(5)},${start.lng.toFixed(5)});nwr${STOP_TYPES.wc.query}(around:${Math.round(r*1000)},${start.lat.toFixed(5)},${start.lng.toFixed(5)}););out center tags;`;
-  const els = await overpassQuery(q);
-  if(!Array.isArray(els)) return els;
-  const places = els.map(el => ({lat: el.lat ?? el.center?.lat, lng: el.lon ?? el.center?.lon, tags: el.tags || {}}))
-    .filter(pl => pl.lat !== undefined && pl.lng !== undefined);
-  stops.area = {lat: start.lat, lng: start.lng, r, places};
-  return places;
+// Minimal reader for the Mapbox Vector Tile format (protocol buffers), just
+// enough to pull the points and tags out of the "poi" layer.
+function readPoiLayer(buffer, tx, ty, z){
+  const b = new Uint8Array(buffer);
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const utf8 = new TextDecoder();
+  let pos = 0;
+  const varint = () => { let r = 0, mul = 1, x; do{ x = b[pos++]; r += (x & 0x7f) * mul; mul *= 128; }while(x & 0x80); return r; };
+  const skip = wire => { if(wire === 0) varint(); else if(wire === 1) pos += 8; else if(wire === 2){ const l = varint(); pos += l; } else if(wire === 5) pos += 4; else throw new Error("bad wire type"); };
+  const zz = n => (n % 2) ? -(n + 1) / 2 : n / 2;
+  const out = [];
+  while(pos < b.length){
+    const key = varint(), field = Math.floor(key / 8), wire = key & 7;
+    if(field !== 3 || wire !== 2){ skip(wire); continue; }
+    const layerEnd = varint() + pos;
+    let name = "", extent = 4096;
+    const keys = [], values = [], feats = [];
+    while(pos < layerEnd){
+      const k = varint(), f = Math.floor(k / 8), w = k & 7;
+      if(f === 1 && w === 2){ const l = varint(); name = utf8.decode(b.subarray(pos, pos + l)); pos += l; }
+      else if(f === 2 && w === 2){ const l = varint(); feats.push([pos, pos + l]); pos += l; }
+      else if(f === 3 && w === 2){ const l = varint(); keys.push(utf8.decode(b.subarray(pos, pos + l))); pos += l; }
+      else if(f === 4 && w === 2){
+        const end = varint() + pos; let v = null;
+        while(pos < end){
+          const vk = varint(), vf = Math.floor(vk / 8), vw = vk & 7;
+          if(vf === 1 && vw === 2){ const l = varint(); v = utf8.decode(b.subarray(pos, pos + l)); pos += l; }
+          else if(vf === 2 && vw === 5){ v = dv.getFloat32(pos, true); pos += 4; }
+          else if(vf === 3 && vw === 1){ v = dv.getFloat64(pos, true); pos += 8; }
+          else if((vf === 4 || vf === 5) && vw === 0) v = varint();
+          else if(vf === 6 && vw === 0) v = zz(varint());
+          else if(vf === 7 && vw === 0) v = !!varint();
+          else skip(vw);
+        }
+        values.push(v);
+      }
+      else if(f === 5 && w === 0) extent = varint();
+      else skip(w);
+    }
+    if(name === "poi"){
+      const n = 2 ** z;
+      feats.forEach(([start, end]) => {
+        pos = start;
+        const tags = {}; let gx = null, gy = null;
+        while(pos < end){
+          const k = varint(), f = Math.floor(k / 8), w = k & 7;
+          if(f === 2 && w === 2){
+            const e = varint() + pos;
+            while(pos < e){ const ki = varint(), vi = varint(); tags[keys[ki]] = values[vi]; }
+          }else if(f === 4 && w === 2){
+            const e = varint() + pos;
+            const cmd = varint();
+            if((cmd & 7) === 1 && (cmd >> 3) >= 1){ gx = zz(varint()); gy = zz(varint()); }
+            pos = e;
+          }else skip(w);
+        }
+        if(gx === null) return;
+        const lng = (tx + gx / extent) / n * 360 - 180;
+        const lat = Math.atan(Math.sinh(Math.PI - 2 * Math.PI * (ty + gy / extent) / n)) * 180 / Math.PI;
+        out.push({lat, lng, tags});
+      });
+    }
+    pos = layerEnd;
+  }
+  return out;
+}
+
+function tileOf(lat, lng){
+  const n = 2 ** POI_ZOOM;
+  const x = Math.floor((lng + 180) / 360 * n);
+  const r = lat * Math.PI / 180;
+  const y = Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n);
+  return [x, y];
+}
+
+// Places in one tile (only shops and toilets kept), cached for the session.
+function tilePlaces(x, y){
+  const key = `${x}/${y}`;
+  if(!stops.tiles.has(key)){
+    const p = ofmTileUrl()
+      .then(url => fetch(url.replace("{z}", POI_ZOOM).replace("{x}", x).replace("{y}", y)))
+      .then(res => {
+        if(res.status === 204 || res.status === 404) return new ArrayBuffer(0); // empty tile (sea, etc.)
+        if(!res.ok) throw new Error("tile " + res.status);
+        return res.arrayBuffer();
+      })
+      .then(buf => readPoiLayer(buf, x, y, POI_ZOOM).filter(pl => STOP_TYPES.food.match(pl.tags) || STOP_TYPES.wc.match(pl.tags)))
+      .catch(e => { stops.tiles.delete(key); throw e; });
+    stops.tiles.set(key, p);
+  }
+  return stops.tiles.get(key);
+}
+
+// Loads the places near the part of each route where a stop is wanted (its
+// km ± a margin, widened by 800 m). Resolves to a list of places, or
+// {error: ...} if the map data couldn't be loaded.
+async function placesForStops(routes, wanted){
+  const keys = new Set();
+  routes.forEach(coords => {
+    const samples = sampleRoute(coords, 0.3);
+    const total = samples.length ? samples[samples.length-1].km : 0;
+    wanted.forEach(w => {
+      const t = Math.min(Math.max(w.km, 0.2), Math.max(total - 0.2, 0.2));
+      samples.filter(x => Math.abs(x.km - t) <= STOP_WINDOW_KM).forEach(x => {
+        const o = STOP_MAX_OFF_KM;
+        [[0,0],[o,0],[-o,0],[0,o],[0,-o]].forEach(([dn, de]) => {
+          const lat = x.c[0] + dn / 111.2, lng = x.c[1] + de / (111.2 * Math.cos(x.c[0] * Math.PI / 180));
+          keys.add(tileOf(lat, lng).join("/"));
+        });
+      });
+    });
+  });
+  if(keys.size > 60) return {error: "toomany"};
+  try{
+    const lists = await Promise.all([...keys].map(k => { const [x, y] = k.split("/").map(Number); return tilePlaces(x, y); }));
+    return lists.flat();
+  }catch(e){
+    return {error: "offline"};
+  }
 }
 function placesErrorText(res){
-  return res.error === "busy"
-    ? "The place lookup service (OpenStreetMap Overpass) is busy right now, so the route has no stops. Try again in a minute."
-    : "Couldn't reach the place lookup service, so the route has no stops. Check your connection and try again.";
+  return res.error === "toomany"
+    ? "Couldn't search for stops on a route this long. Try a shorter route."
+    : "Couldn't load place data for stops. Check your connection and try again.";
 }
 
 // Picks the best place of one type near km `target`, from `places` found
@@ -3259,8 +3335,7 @@ function pickStop(type, target, places, coords){
   const samples = sampleRoute(coords, 0.1);
   const total = samples.length ? samples[samples.length-1].km : 0;
   const t = Math.min(Math.max(target, 0.2), Math.max(total - 0.2, 0.2));
-  const half = Math.max(0.8, total * 0.15);
-  const near = samples.filter(x => Math.abs(x.km - t) <= half);
+  const near = samples.filter(x => Math.abs(x.km - t) <= STOP_WINDOW_KM);
   let best = null;
   places.filter(pl => STOP_TYPES[type].match(pl.tags)).forEach(pl => {
     let d = Infinity, at = t;
@@ -3268,14 +3343,13 @@ function pickStop(type, target, places, coords){
       const di = haversineKm(x.c, [pl.lat, pl.lng]);
       if(di < d){ d = di; at = x.km; }
     });
-    if(d > 0.8) return; // too far off this part of the route
+    if(d > STOP_MAX_OFF_KM) return; // too far off this part of the route
     // Each km away from the chosen spot counts like 400 m of extra running.
     const score = Math.abs(at - t) * 0.4 + d * 2;
     if(!best || score < best.score){
       const tags = pl.tags;
       best = {score, d, at, lat: pl.lat, lng: pl.lng, stop: {
-        type, name: tags.name || tags.brand || "", kind: STOP_TYPES[type].kind(tags),
-        hours: tags.opening_hours || (tags.fee === "yes" ? "Fee" : "")
+        type, name: tags.name || tags["name:latin"] || "", kind: STOP_TYPES[type].kind(tags), hours: ""
       }};
     }
   });
@@ -3319,9 +3393,9 @@ async function addStopsToRoute(wanted, knownPlaces){
   try{
     await removeStops(wanted.map(w => w.type));
     const coords = routeCoords();
-    const places = knownPlaces || await placesNearRoute(coords);
+    const places = knownPlaces || await placesForStops([coords], wanted);
     if(!Array.isArray(places)){
-      notes.push(placesErrorText(places).replace(", so the route has no stops", ""));
+      notes.push(placesErrorText(places));
     }else{
       // Pick every stop on the route as it was, then add them from the end
       // backwards so earlier detours don't shift the later ones.
@@ -3352,7 +3426,7 @@ function renderRouteStops(){
       <span class="stop-ic ${w.stop.type}">${w.stop.type === "food" ? '<svg class="icon"><use href="#i-cart"/></svg>' : "WC"}</span>
       <div class="rs-main">
         <div class="rs-name">${escapeRouteText(w.stop.name || w.stop.kind)}</div>
-        <div class="rs-sub">${escapeRouteText([w.stop.name ? w.stop.kind : "", w.stop.hours].filter(Boolean).join(" · ") || "Opening hours unknown")}</div>
+        ${w.stop.name ? `<div class="rs-sub">${escapeRouteText(w.stop.kind)}</div>` : ""}
       </div>
       <span class="rs-km">${formatKm(km, 1)} km</span>
     </div>`).join("");
@@ -3586,14 +3660,7 @@ async function generateRoute(newDirection){
     gen.start = start; gen.km = target;
     gen.bearing = Math.random() * 360;
 
-    // Stops first: find shops/toilets around the start in one request.
     let places = null, stopNote = "";
-    if(wanted.length){
-      setRouteStatus("Looking up shops and toilets…");
-      const reach = gen.shape === "loop" ? fullTarget / Math.PI + 0.8 : fullTarget / 2 + 0.8;
-      const res = await placesNearStart(start, reach);
-      if(Array.isArray(res)) places = res; else stopNote = placesErrorText(res);
-    }
     // How well a route suits the wanted stops: a short detour to each, near
     // its chosen km; a missing stop counts like a 10% length error.
     const stopPenalty = coords => !places ? 0 : wanted.reduce((sum, w) => {
@@ -3613,6 +3680,13 @@ async function generateRoute(newDirection){
       // If every direction needed a ferry (near water), try three more.
       if(tries.length && tries.every(c => c.ferry)){
         tries = tries.concat((await Promise.all([60, 180, 300].map(off => loopCandidate(start, target, (gen.bearing + off) % 360)))).filter(Boolean));
+      }
+      // Look up shops/toilets along every candidate, so the direction can be
+      // chosen with the stops in mind.
+      if(wanted.length && tries.length){
+        setRouteStatus("Finding shops and toilets…");
+        const res = await placesForStops(tries.map(c => c.coords), wanted);
+        if(Array.isArray(res)) places = res; else stopNote = placesErrorText(res);
       }
       const best = tries.sort((a, b) => score(a) - score(b))[0];
       if(best){
@@ -3666,9 +3740,9 @@ async function generateRoute(newDirection){
     routeChanged();
     route.map.fitBounds(L.latLngBounds(routeCoords()), {padding: [30, 30]});
     setRouteStatus(null);
-    if(foundKm !== null && places){
+    if(foundKm !== null && wanted.length && !stopNote){
       setRouteStatus("Adding stops…");
-      stopNote = await addStopsToRoute(wanted, places);
+      stopNote = await addStopsToRoute(wanted, places || undefined);
       setRouteStatus(null);
     }
     if(foundKm !== null){
