@@ -1114,7 +1114,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-07.30";
+const APP_VERSION = "2026-12-07.31";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -3483,6 +3483,44 @@ async function insertStop(found){
   return true;
 }
 
+// Cuts "in and out" spurs at the route's ordinary points. A point that the
+// route must pass through can force it down a side street and back (for
+// example after a stop detour reaches the point from the other side). The
+// point is moved to where the spur starts and the spur is cut out. Stops
+// keep their detour, since going to the shop and back is the point.
+function trimSpurAt(i){
+  const A = route.segments[i-1].coords, B = route.segments[i].coords;
+  if(A.length < 2 || B.length < 2) return false;
+  // Distance from each point of A to the joint, and from the joint to each point of B.
+  const toEnd = new Array(A.length).fill(0);
+  for(let k = A.length - 2; k >= 0; k--) toEnd[k] = toEnd[k+1] + haversineKm(A[k], A[k+1]);
+  const fromStart = [0];
+  for(let k = 1; k < B.length; k++) fromStart.push(fromStart[k-1] + haversineKm(B[k-1], B[k]));
+  const limit = Math.min(1.5, 0.4 * (toEnd[0] + fromStart[fromStart.length-1]));
+  let best = null;
+  for(let ia = A.length - 1; ia >= 1 && toEnd[ia] <= limit; ia--){
+    for(let ib = 0; ib < B.length - 1 && fromStart[ib] <= limit; ib++){
+      const spur = toEnd[ia] + fromStart[ib];
+      if(spur < 0.06 || (best && spur <= best.spur)) continue;
+      if(haversineKm(A[ia], B[ib]) < 0.025) best = {ia, ib, spur};
+    }
+  }
+  if(!best) return false;
+  const joint = A[best.ia];
+  route.segments[i-1] = {...route.segments[i-1], coords: A.slice(0, best.ia + 1)};
+  route.segments[i] = {...route.segments[i], coords: [joint, ...B.slice(best.ib + 1)]};
+  route.waypoints[i] = {lat: joint[0], lng: joint[1]};
+  return true;
+}
+function trimSpurs(){
+  let n = 0;
+  for(let i = 1; i < route.waypoints.length - 1; i++){
+    if(route.waypoints[i].stop) continue;
+    if(route.segments[i-1] && route.segments[i] && !route.segments[i-1].pending && !route.segments[i].pending && trimSpurAt(i)) n++;
+  }
+  return n;
+}
+
 // Removes earlier stops of the given types, joining the route back up.
 async function removeStops(types){
   for(let i = route.waypoints.length - 2; i >= 1; i--){
@@ -3519,6 +3557,7 @@ async function addStopsToRoute(wanted, knownPlaces){
         if(!ok) notes.push(`No ${p.w.type === "food" ? "supermarket or kiosk" : "public toilet"} reachable near ${formatKm(p.w.km, 1)} km.`);
       }
     }
+    trimSpurs();
   }finally{
     stops.busy = false;
     routeChanged();
@@ -3656,7 +3695,7 @@ function removeSpurs(coords){
         (cells.get(cellKey(p, dx, dy)) || []).forEach(k => {
           if(k >= out.length - 2 || (cut >= 0 && k >= cut)) return;
           const back = cum[out.length-1] + haversineKm(out[out.length-1], p) - cum[k];
-          if(haversineKm(out[k], p) < 0.015 && back > 0.04 && back < maxSpur) cut = k;
+          if(haversineKm(out[k], p) < 0.025 && back > 0.06 && back < maxSpur) cut = k;
         });
       }
       if(cut >= 0){ out.length = cut + 1; cum.length = cut + 1; }
@@ -3858,6 +3897,7 @@ async function generateRoute(newDirection){
     }
     route.waypoints = result.waypoints;
     route.segments = result.segments;
+    trimSpurs();
     document.getElementById("routeNameInput").value = "";
     routeChanged();
     route.map.fitBounds(L.latLngBounds(routeCoords()), {padding: [30, 30]});
