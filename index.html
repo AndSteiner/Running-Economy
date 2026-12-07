@@ -475,6 +475,10 @@
   .saved-route .sr-name{display:block;font-weight:650;font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .saved-route .sr-sub{display:block;font-size:.78rem;color:var(--muted);font-variant-numeric:tabular-nums;}
   .save-row{display:flex;gap:8px;margin-top:14px;}
+  .stops-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:16px 0 6px;}
+  .field-label{font-size:.78rem;font-weight:600;color:var(--muted);}
+  .field-label .unit{font-weight:500;opacity:.75;}
+  .stops-head .link-btn:disabled{color:var(--muted);opacity:.5;cursor:default;}
   .stop-rows{display:flex;flex-direction:column;}
   .stop-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--border);}
   .stop-row:first-child{border-top:none;padding-top:0;}
@@ -798,7 +802,7 @@
         <div class="card-head">
           <div class="titles">
             <h2>Generate a route</h2>
-            <p class="sub" id="genSub">Starts from your location, or from the first point you tap on the map.</p>
+            <p class="sub" id="genSub">Starts from your location, or from the first point you tap on the map. Leave a stop's km empty for half-way.</p>
           </div>
         </div>
         <div class="grid-2">
@@ -821,19 +825,9 @@
           <button class="chip" data-km="15">15 km</button>
           <button class="chip" data-km="21.1">21,1 km</button>
         </div>
-        <div class="actions-row">
-          <button class="btn" id="genBtn" style="flex:1;">Generate</button>
-          <button class="btn secondary" id="genAgainBtn" style="flex:1;" disabled>Try another</button>
-        </div>
-        <p class="hint" id="genHint"></p>
-      </div>
-
-      <div class="card" id="stopsCard">
-        <div class="card-head">
-          <div class="titles">
-            <h2>Stops on the way</h2>
-            <p class="sub">Plan a detour to a shop for food or drinks, or to a public toilet.</p>
-          </div>
+        <div class="stops-head">
+          <span class="field-label">Stops on the way <span class="unit">optional</span></span>
+          <button class="link-btn" id="stopsAddBtn" title="Add the ticked stops to the route on the map">Add to current route</button>
         </div>
         <div class="stop-rows">
           <div class="stop-row">
@@ -846,9 +840,10 @@
           </div>
         </div>
         <div class="actions-row">
-          <button class="btn secondary" id="stopsAddBtn" style="flex:1;">Add stops to route</button>
+          <button class="btn" id="genBtn" style="flex:1;">Generate</button>
+          <button class="btn secondary" id="genAgainBtn" style="flex:1;" disabled>Try another</button>
         </div>
-        <p class="hint" id="stopsHint">Generated routes include ticked stops automatically. Leave the km empty for half-way.</p>
+        <p class="hint" id="genHint"></p>
       </div>
 
       <div class="card">
@@ -1096,7 +1091,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-07.25";
+const APP_VERSION = "2026-12-07.26";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -3237,6 +3232,27 @@ async function placesNearRoute(coords){
   return places;
 }
 
+// All shops and toilets within `radiusKm` of the start, in ONE request, done
+// before generating so routes can be chosen with the stops in mind. Kept
+// for later: "Try another" from the same start asks nothing new.
+async function placesNearStart(start, radiusKm){
+  const r = Math.min(Math.max(radiusKm, 1), 10);
+  const c = stops.area;
+  if(c && haversineKm([c.lat, c.lng], [start.lat, start.lng]) + r <= c.r) return c.places;
+  const q = `[out:json][timeout:25];(nwr${STOP_TYPES.food.query}(around:${Math.round(r*1000)},${start.lat.toFixed(5)},${start.lng.toFixed(5)});nwr${STOP_TYPES.wc.query}(around:${Math.round(r*1000)},${start.lat.toFixed(5)},${start.lng.toFixed(5)}););out center tags;`;
+  const els = await overpassQuery(q);
+  if(!Array.isArray(els)) return els;
+  const places = els.map(el => ({lat: el.lat ?? el.center?.lat, lng: el.lon ?? el.center?.lon, tags: el.tags || {}}))
+    .filter(pl => pl.lat !== undefined && pl.lng !== undefined);
+  stops.area = {lat: start.lat, lng: start.lng, r, places};
+  return places;
+}
+function placesErrorText(res){
+  return res.error === "busy"
+    ? "The place lookup service (OpenStreetMap Overpass) is busy right now, so the route has no stops. Try again in a minute."
+    : "Couldn't reach the place lookup service, so the route has no stops. Check your connection and try again.";
+}
+
 // Picks the best place of one type near km `target`, from `places` found
 // along `coords`. Returns {lat, lng, stop} or null.
 function pickStop(type, target, places, coords){
@@ -3257,7 +3273,7 @@ function pickStop(type, target, places, coords){
     const score = Math.abs(at - t) * 0.4 + d * 2;
     if(!best || score < best.score){
       const tags = pl.tags;
-      best = {score, lat: pl.lat, lng: pl.lng, stop: {
+      best = {score, d, at, lat: pl.lat, lng: pl.lng, stop: {
         type, name: tags.name || tags.brand || "", kind: STOP_TYPES[type].kind(tags),
         hours: tags.opening_hours || (tags.fee === "yes" ? "Fee" : "")
       }};
@@ -3296,18 +3312,16 @@ async function removeStops(types){
 }
 
 // Adds the wanted stops to the current route; returns a note for the user.
-async function addStopsToRoute(wanted){
+async function addStopsToRoute(wanted, knownPlaces){
   if(route.waypoints.length < 2 || !wanted.length) return "";
   stops.busy = true;
   const notes = [];
   try{
     await removeStops(wanted.map(w => w.type));
     const coords = routeCoords();
-    const places = await placesNearRoute(coords);
+    const places = knownPlaces || await placesNearRoute(coords);
     if(!Array.isArray(places)){
-      notes.push(places.error === "busy"
-        ? "The place lookup service (OpenStreetMap Overpass) is busy right now. Try again in a minute."
-        : "Couldn't reach the place lookup service. Check your connection and try again.");
+      notes.push(placesErrorText(places).replace(", so the route has no stops", ""));
     }else{
       // Pick every stop on the route as it was, then add them from the end
       // backwards so earlier detours don't shift the later ones.
@@ -3362,7 +3376,7 @@ function renderRouteStops(){
     km.addEventListener("input", saveStopPrefs);
   });
   document.getElementById("stopsAddBtn").addEventListener("click", async () => {
-    const hint = document.getElementById("stopsHint");
+    const hint = document.getElementById("genHint");
     if(route.waypoints.length < 2 || stops.busy) return;
     if(route.segments.some(s => s.pending)){ setRouteStatus("Wait for the route to finish loading", 2500); return; }
     const wanted = wantedStops(coordsKm(routeCoords()));
@@ -3571,6 +3585,21 @@ async function generateRoute(newDirection){
     delete start.stop;
     gen.start = start; gen.km = target;
     gen.bearing = Math.random() * 360;
+
+    // Stops first: find shops/toilets around the start in one request.
+    let places = null, stopNote = "";
+    if(wanted.length){
+      setRouteStatus("Looking up shops and toilets…");
+      const reach = gen.shape === "loop" ? fullTarget / Math.PI + 0.8 : fullTarget / 2 + 0.8;
+      const res = await placesNearStart(start, reach);
+      if(Array.isArray(res)) places = res; else stopNote = placesErrorText(res);
+    }
+    // How well a route suits the wanted stops: a short detour to each, near
+    // its chosen km; a missing stop counts like a 10% length error.
+    const stopPenalty = coords => !places ? 0 : wanted.reduce((sum, w) => {
+      const p = pickStop(w.type, w.km, places, coords);
+      return sum + (p ? p.d * 0.3 + Math.abs(p.at - w.km) * 0.03 : 0.1);
+    }, 0);
     setRouteStatus("Generating route…");
 
     let result = null; // {waypoints, segments}
@@ -3579,7 +3608,7 @@ async function generateRoute(newDirection){
     if(gen.shape === "loop"){
       // Try three directions at once and keep the one that is closest to the
       // length and repeats the least path.
-      const score = c => Math.abs(c.km / target - 1) + 1.5 * c.overlap + (c.ferry ? 10 : 0);
+      const score = c => c.score ?? (c.score = Math.abs(c.km / target - 1) + 1.5 * c.overlap + (c.ferry ? 10 : 0) + stopPenalty(c.coords));
       let tries = (await Promise.all([0, 120, 240].map(off => loopCandidate(start, target, (gen.bearing + off) % 360)))).filter(Boolean);
       // If every direction needed a ferry (near water), try three more.
       if(tries.length && tries.every(c => c.ferry)){
@@ -3637,10 +3666,9 @@ async function generateRoute(newDirection){
     routeChanged();
     route.map.fitBounds(L.latLngBounds(routeCoords()), {padding: [30, 30]});
     setRouteStatus(null);
-    let stopNote = "";
-    if(foundKm !== null && wanted.length){
-      setRouteStatus("Finding stops…");
-      stopNote = await addStopsToRoute(wanted);
+    if(foundKm !== null && places){
+      setRouteStatus("Adding stops…");
+      stopNote = await addStopsToRoute(wanted, places);
       setRouteStatus(null);
     }
     if(foundKm !== null){
