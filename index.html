@@ -879,7 +879,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-07.12";
+const APP_VERSION = "2026-12-07.13";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -2655,15 +2655,6 @@ function renderInsights(){
         `${formatNumber(ratio, 2)}<small>ratio</small>`,
         `<div class="load-bar" aria-hidden="true"><i style="left:${pos.toFixed(1)}%"></i></div>`));
     }
-  }
-
-  // Next week's limit, based on the weeks so far including this one
-  const nextWeek = addDays(CURRENT_WEEK_START, 7);
-  const nextLimit = limitFor(nextWeek);
-  if(nextLimit !== null){
-    out.push(insightHtml(accent, "Next week's limit", "",
-      `10% above ${limitMode === "last" ? "this week" : "your highest of the last 4 weeks, this week included"}. It goes up if you run more this week.`,
-      `${formatKm(nextLimit)} km`));
   }
 
   // Long run: the longest run of the last completed week as a share of that week
