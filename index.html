@@ -551,7 +551,7 @@
         <div class="card-head">
           <div class="titles">
             <h2>Unit conversion</h2>
-            <p class="sub">Type in either field. 1 mile = 1.609344 km.</p>
+            <p class="sub">Type in either field. 1 mile = 1,609344 km.</p>
           </div>
         </div>
         <div class="conv-pair" style="margin-bottom:14px;">
@@ -562,7 +562,7 @@
           <div class="eq">⇄</div>
           <div class="field">
             <label for="milesField">Miles</label>
-            <input type="text" id="milesField" placeholder="6.21" inputmode="decimal" autocomplete="off">
+            <input type="text" id="milesField" placeholder="6,21" inputmode="decimal" autocomplete="off">
           </div>
         </div>
         <div class="conv-pair">
@@ -718,7 +718,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-07.6";
+const APP_VERSION = "2026-12-07.7";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -834,8 +834,12 @@ function formatWeekRange(startStr){
 function weekdayName(dateStr){
   return WEEKDAYS[new Date(dateStr + "T00:00:00").getDay()];
 }
+// Numbers are shown Danish style, with a decimal comma: 20,45
+function formatNumber(v, digits){
+  return v.toFixed(digits).replace(".", ",");
+}
 function formatKm(v, digits = 1){
-  return (Math.round(v * 10**digits) / 10**digits).toFixed(digits);
+  return formatNumber(Math.round(v * 10**digits) / 10**digits, digits);
 }
 // Percentage change from one week to the next; null when there's nothing to compare with.
 function weekChangePct(current, previous){
@@ -843,7 +847,7 @@ function weekChangePct(current, previous){
   return (current / previous - 1) * 100;
 }
 function formatPct(pct){
-  return `${pct >= 0 ? "+" : "−"}${Math.abs(pct).toFixed(1)}%`;
+  return `${pct >= 0 ? "+" : "−"}${formatNumber(Math.abs(pct), 1)}%`;
 }
 
 // ISO 8601 week number for a given date.
@@ -1025,7 +1029,7 @@ function renderLog(){
       pctHtml = `<span class="pill" style="background:color-mix(in srgb, ${color} 18%, transparent);color:${color};">${formatPct(pct)}</span>`;
     }
     const limitHtml = (prevActual !== null && prevActual > 0)
-      ? `<div class="lr-limit">limit ${formatKm(prevActual * 1.1)}</div>` : "";
+      ? `<div class="lr-limit">limit ${formatKm(prevActual * 1.1, 2)}</div>` : "";
 
     const row = document.createElement("div");
     row.className = "log-row" + (isCurrent ? " current" : "");
@@ -1110,7 +1114,7 @@ function renderTrips(){
         <div class="run-date">${date
           ? `<span class="dow">${weekdayName(date)}</span><span class="day">${formatDayMonth(date)}</span>`
           : `<span class="day">${t("trip_generic", {n: i+1})}</span>`}</div>
-        <div class="run-km">${km !== null ? km.toFixed(2) : "–"}<small>km</small></div>
+        <div class="run-km">${km !== null ? formatKm(km, 2) : "–"}<small>km</small></div>
         <div class="run-meta">${meta}</div>
       `;
       list.appendChild(row);
@@ -1495,7 +1499,7 @@ function parseTimeInput(str){
   return hrs*60 + min + sec/60;
 }
 function trimNumber(v, digits){
-  return String(parseFloat(v.toFixed(digits)));
+  return String(parseFloat(v.toFixed(digits))).replace(".", ",");
 }
 
 /* Fill in any two of distance, time and pace; the third is worked out live.
@@ -1547,7 +1551,7 @@ function calcRenderExtra(){
   const pace = calcRead("pace");
   if(pace === null){ box.innerHTML = ""; return; }
   box.innerHTML = `
-    <div class="stat"><div class="label">Speed</div><div class="value">${(60/pace).toFixed(1)} km/h</div></div>
+    <div class="stat"><div class="label">Speed</div><div class="value">${formatNumber(60/pace, 1)} km/h</div></div>
     <div class="stat"><div class="label">Pace per mile</div><div class="value">${formatMMSS(pace * KM_PER_MILE)} /mi</div></div>`;
 }
 Object.entries(calc.fields).forEach(([key, input]) => {
