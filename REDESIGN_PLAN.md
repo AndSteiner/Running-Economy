@@ -1,4 +1,18 @@
-# Løbeøkonomi – redesign plan
+# Running Economy – redesign plan
+
+**Status: complete (7 Dec 2026).** All stages were merged to `main`:
+1. New logo and app icons
+2. App shell: rename, English only, design tokens, header with settings gear, three tabs, settings as a bottom sheet
+3. Log screen: this-week progress ring, run list, weekly log as stacked rows; average weekly change fixed to use consecutive, completed weeks
+4. Charts: quick ranges, readable axes, tap-to-inspect tooltips, 10% limit markers, clear colour buckets
+5. Tools: "fill in any two" pace calculator with distance shortcuts and number-pad time entry
+6. Final pass: gear icon, tested at 320–1280px wide, unused code removed
+
+The original plan follows.
+
+---
+
+## Original plan (Løbeøkonomi)
 
 ## What the app is today
 - Single-file app: styles, markup, ~1,400 lines of plain JavaScript and Danish/English text all live in `index.html`. `manifest.json` and `sw.js` make it installable and usable offline. A Cloudflare Worker (`worker/strava-worker.js`) handles the Strava login.
