@@ -466,7 +466,7 @@
         <div class="card-head">
           <div class="titles">
             <h2>Weekly log</h2>
-            <p class="sub">Change from the week before, and the 10% limit for each week.</p>
+            <p class="sub" id="logSub"></p>
           </div>
           <button class="icon-btn" id="openLogSettingsBtn" aria-label="Log settings" title="Log settings"><svg class="icon"><use href="#i-settings"/></svg></button>
         </div>
@@ -691,6 +691,16 @@
     </div>
     <div class="card">
       <div class="field">
+        <label>10% limit based on</label>
+        <div class="segmented" id="limitModeSeg" role="group" aria-label="10% limit based on">
+          <button data-mode="max4">Best of last 4</button>
+          <button data-mode="last">Last week</button>
+        </div>
+        <p class="hint">With the highest of the last 4 weeks, one light or missed week doesn't make the next normal week look like a big jump. After a longer break the jump is still shown, because it is a real one.</p>
+      </div>
+    </div>
+    <div class="card">
+      <div class="field">
         <label for="logWeeksLimit">Number of recent weeks shown</label>
         <select id="logWeeksLimit">
           <option value="4">4</option>
@@ -743,7 +753,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-07.8";
+const APP_VERSION = "2026-12-07.9";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -754,6 +764,11 @@ const PAGE_ORDER_KEY = "lobeokonomi-page-order";
 const SKIP_SW_RELOAD_KEY = "lobeokonomi-skip-sw-reload";
 
 let logWeeksLimit = localStorage.getItem(LOG_WEEKS_LIMIT_KEY) || "12";
+// What the 10% limit is measured against: the highest of the previous 4 weeks
+// (default, so one light or missed week doesn't make the next normal week look
+// like a big jump) or just the week before.
+const LIMIT_MODE_KEY = "lobeokonomi-limit-mode";
+let limitMode = localStorage.getItem(LIMIT_MODE_KEY) === "last" ? "last" : "max4";
 let chartRange = (() => {
   try{
     const saved = JSON.parse(localStorage.getItem(CHART_RANGE_KEY));
@@ -772,8 +787,8 @@ const STRINGS = {
   log_empty: "No weeks yet. Connect Strava in Settings to fetch your runs.",
   log_empty_connected: "No runs recorded yet. Tap \"Fetch new runs\" in Settings.",
   log_in_progress: "in progress",
-  goal_note: "Target: 10% more than last week ({goal} km).",
-  goal_note_none: "No goal yet: there is no data for the week before.",
+  goal_note: "Target: 10% above {base} ({goal} km).",
+  goal_note_none: "No target yet: there are no earlier weeks to compare with.",
   trips_empty: "No runs this week. Connect Strava in Settings.",
   trips_empty_connected: "No runs recorded this week.",
   trip_generic: "Run {n}",
@@ -788,6 +803,7 @@ const STRINGS = {
   strava_updated: "{n} run(s) updated from Strava.",
   strava_removed: "{n} run(s) removed (no longer a run on Strava).",
   strava_rate_limited: "Strava's request limit was reached. Try again in a few minutes.",
+  strava_details_loaded: "Heart rate and other details loaded for your runs.",
   strava_full_confirm: "Check every run against Strava? Edits made on Strava are copied here, and runs deleted on Strava (or changed to another sport) are removed here too.",
   strava_imported: "{n} new run{plural} imported from Strava.",
   strava_none_new: "No new runs to fetch from Strava.",
@@ -996,6 +1012,33 @@ function weekTripsTotal(weekStart){
   return nums.reduce((s,v) => s+v, 0);
 }
 
+/* ---------- Baseline and 10% limit ---------- */
+// The distance a week is compared with: the highest of the previous 4 weeks
+// (weeks before your first run are left out), or the week before, depending on
+// the chosen mode. null when there is nothing to compare with yet.
+function baselineFor(weekStart){
+  const first = getLoggedWeekKeys()[0];
+  if(!first || weekStart <= first) return null;
+  const km = k => weekTripsTotal(k) ?? 0;
+  if(limitMode === "last"){
+    const v = km(addDays(weekStart, -7));
+    return v > 0 ? v : null;
+  }
+  const weeks = [1,2,3,4].map(i => addDays(weekStart, -7*i)).filter(k => k >= first);
+  const best = Math.max(...weeks.map(km));
+  return best > 0 ? best : null;
+}
+function limitFor(weekStart){
+  const base = baselineFor(weekStart);
+  return base !== null ? base * 1.1 : null;
+}
+function baselineName(){
+  return limitMode === "last" ? "last week" : "your highest week of the last 4";
+}
+function baselineShort(){
+  return limitMode === "last" ? "last week" : "best of last 4 wks";
+}
+
 /* ---------- Weekly log (derived from Strava data) ---------- */
 function getLoggedWeekKeys(){
   return Object.keys(data.tripsByWeek)
@@ -1027,6 +1070,8 @@ function getChartWeekRange(){
 }
 
 function renderLog(){
+  document.getElementById("logSub").textContent =
+    `Change compared with ${baselineName()}, and the 10% limit for each week.`;
   const list = document.getElementById("logBody");
   list.innerHTML = "";
   const range = getWeekRange(); // chronological (oldest → newest)
@@ -1046,9 +1091,9 @@ function renderLog(){
   for(let i = range.length - 1; i >= startIdx; i--){
     const weekStart = range[i];
     const actual = values[i];
-    const prevActual = i > 0 ? values[i-1] : null;
+    const base = baselineFor(weekStart);
     const isCurrent = weekStart === CURRENT_WEEK_START;
-    const pct = weekChangePct(actual, prevActual);
+    const pct = weekChangePct(actual, base);
 
     let pctHtml = '<span class="pill neutral">–</span>';
     if(isCurrent){
@@ -1058,8 +1103,8 @@ function renderLog(){
       const color = pctColor(pct);
       pctHtml = `<span class="pill" style="background:color-mix(in srgb, ${color} 18%, transparent);color:${color};">${formatPct(pct)}</span>`;
     }
-    const limitHtml = (prevActual !== null && prevActual > 0)
-      ? `<div class="lr-limit">limit ${formatKm(prevActual * 1.1, 2)}</div>` : "";
+    const limitHtml = base !== null
+      ? `<div class="lr-limit">limit ${formatKm(base * 1.1, 2)}</div>` : "";
 
     const row = document.createElement("div");
     row.className = "log-row" + (isCurrent ? " current" : "");
@@ -1107,8 +1152,7 @@ function updateOverallStats(){
 // The goal is always 10% more than the actual distance the week before –
 // never set manually – so it matches the 10% rule in the weekly log.
 function computedGoalFor(weekStart){
-  const prevActual = weekTripsTotal(addDays(weekStart, -7));
-  return prevActual !== null ? prevActual * 1.1 : null;
+  return limitFor(weekStart);
 }
 
 function renderTrips(){
@@ -1177,7 +1221,7 @@ function updateTripStats(){
   document.getElementById("ring").classList.toggle("over", over);
 
   document.getElementById("goalNote").textContent = goal !== null
-    ? t("goal_note", {goal: formatKm(goal)})
+    ? t("goal_note", {goal: formatKm(goal), base: baselineName()})
     : t("goal_note_none");
 }
 document.getElementById("prevWeekBtn").addEventListener("click", () => {
@@ -1301,10 +1345,9 @@ function renderWeeklyChart(){
     return;
   }
   // The week before the range is used too, so the first bar also gets a change and a limit
-  const prevOfFirst = weekTripsTotal(addDays(range[0], -7));
   const values = range.map(k => weekTripsTotal(k) ?? 0);
-  const prevValues = range.map((k,i) => i > 0 ? values[i-1] : prevOfFirst);
-  const limits = prevValues.map(p => (p !== null && p > 0) ? p * 1.1 : null);
+  const prevValues = range.map(k => baselineFor(k));
+  const limits = prevValues.map(p => p !== null ? p * 1.1 : null);
   summary.textContent = rangeSummaryText(range, values);
 
   const {W, H} = chartSize(container);
@@ -1353,7 +1396,7 @@ function renderWeeklyChart(){
     const isCurrent = weekStart === CURRENT_WEEK_START;
     let html = `<b>Week ${isoWeekNumber(weekStart)}</b> <span class="muted">${formatWeekRange(weekStart)}</span><br><b>${formatKm(values[i])} km</b>`;
     if(isCurrent) html += ` <span class="muted">· in progress</span>`;
-    else if(pct !== null) html += ` <span style="color:${pctColor(pct)}">${formatPct(pct)}</span>`;
+    else if(pct !== null) html += ` <span style="color:${pctColor(pct)}">${formatPct(pct)}</span> <span class="muted">vs ${baselineShort()}</span>`;
     if(limits[i] !== null) html += `<br><span class="muted">10% limit ${formatKm(limits[i])} km</span>`;
     return {x: xCenter(i), y: yFor(Math.max(values[i], limits[i] ?? 0)), html};
   });
@@ -1806,7 +1849,9 @@ async function fetchStravaActivities(token, after){
   return all;
 }
 
-async function doStravaSync({full = false} = {}){
+// full: fetch the whole history instead of only recent activities.
+// reconcile (with full): also copy edits across and remove runs deleted on Strava.
+async function doStravaSync({full = false, reconcile = true} = {}){
   if(!stravaConfigured()) return;
   stravaStatusMsg(t(full ? "strava_fetching_all" : "strava_fetching"));
   try{
@@ -1818,6 +1863,15 @@ async function doStravaSync({full = false} = {}){
     const allActivities = await fetchStravaActivities(token, after);
     const runs = allActivities.filter(a => a.type === "Run" || a.sport_type === "Run" || a.sport_type === "TrailRun");
     const runDate = run => (run.start_date_local || run.start_date).slice(0,10);
+    // Extra details kept per run, for heart rate, elevation and similar features
+    const runDetails = run => ({
+      name: run.name ?? null,
+      type: run.sport_type || run.type || null,
+      elapsed: typeof run.elapsed_time === "number" ? run.elapsed_time : null,
+      elev: typeof run.total_elevation_gain === "number" ? run.total_elevation_gain : null,
+      hr: typeof run.average_heartrate === "number" ? run.average_heartrate : null,
+      maxHr: typeof run.max_heartrate === "number" ? run.max_heartrate : null
+    });
     const runSeconds = run => typeof run.moving_time === "number" ? run.moving_time : null;
 
     // Find an already imported run again: first by stored Strava id (runs
@@ -1848,6 +1902,7 @@ async function doStravaSync({full = false} = {}){
           if(existing.id == null){ existing.id = run.id; changed = true; }
           if(existing.seconds == null && seconds != null){ existing.seconds = seconds; changed = true; }
           if(changed) backfilled++;
+          Object.assign(existing, runDetails(run));
         }
         return;
       }
@@ -1862,7 +1917,7 @@ async function doStravaSync({full = false} = {}){
       entries.sort((a,b) => a.dateLocal.localeCompare(b.dateLocal));
       entries.forEach(({run, dateLocal, seconds}) => {
         const km = run.distance / 1000;
-        week.trips.push({value: km.toFixed(2), date: dateLocal, seconds, id: run.id});
+        week.trips.push({value: km.toFixed(2), date: dateLocal, seconds, id: run.id, ...runDetails(run)});
         data.strava.importedIds.push(run.id);
         imported++;
       });
@@ -1872,7 +1927,7 @@ async function doStravaSync({full = false} = {}){
     // that are no longer runs on Strava (deleted, or changed to another sport).
     // Only runs that came from Strava (they have an id) are touched.
     let updated = 0, removed = 0;
-    if(full){
+    if(full && reconcile){
       const byId = new Map(runs.map(r => [r.id, r]));
       Object.keys(data.tripsByWeek).forEach(weekKey => {
         const week = data.tripsByWeek[weekKey];
@@ -1880,6 +1935,7 @@ async function doStravaSync({full = false} = {}){
           if(!trip || typeof trip !== "object" || trip.id == null) return true;
           const run = byId.get(trip.id);
           if(!run){ removed++; return false; }
+          Object.assign(trip, runDetails(run));
           const value = (run.distance/1000).toFixed(2), date = runDate(run), seconds = runSeconds(run);
           if(trip.value !== value || trip.date !== date || trip.seconds !== seconds){
             trip.value = value; trip.seconds = seconds;
@@ -1903,6 +1959,7 @@ async function doStravaSync({full = false} = {}){
     const newest = runs.reduce((m, r) => Math.max(m, Math.floor(Date.parse(r.start_date) / 1000) || 0), 0);
     if(newest && newest > (data.strava.latestStart || 0)) data.strava.latestStart = newest;
     if(full) data.strava.latestStart = newest || null;
+    if(full) data.strava.detailsVersion = RUN_DETAILS_VERSION;
     data.strava.lastSuccessAt = Date.now();
 
     saveData();
@@ -1912,6 +1969,7 @@ async function doStravaSync({full = false} = {}){
     if(imported > 0) msgParts.push(t("strava_imported", {n: imported, plural: imported === 1 ? "" : "s"}));
     if(backfilled > 0) msgParts.push(t("strava_backfilled", {n: backfilled}));
     if(updated > 0) msgParts.push(t("strava_updated", {n: updated}));
+    if(full && !reconcile && !imported && !updated) msgParts.push(t("strava_details_loaded"));
     if(removed > 0) msgParts.push(t("strava_removed", {n: removed}));
     const msg = msgParts.length ? msgParts.join(" ") : t("strava_none_new");
     stravaStatusMsg(msg);
@@ -2219,6 +2277,18 @@ function renderSettingsInputs(){
   if(toField) toField.value = chartRange.to || (range[range.length-1] || CURRENT_WEEK_START);
 }
 
+function renderLimitMode(){
+  document.querySelectorAll("#limitModeSeg [data-mode]").forEach(b => b.classList.toggle("active", b.dataset.mode === limitMode));
+}
+document.querySelectorAll("#limitModeSeg [data-mode]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    limitMode = btn.dataset.mode;
+    localStorage.setItem(LIMIT_MODE_KEY, limitMode);
+    renderLimitMode();
+    renderAll();
+  });
+});
+renderLimitMode();
 document.getElementById("logWeeksLimit").addEventListener("change", e => {
   logWeeksLimit = e.target.value;
   localStorage.setItem(LOG_WEEKS_LIMIT_KEY, logWeeksLimit);
@@ -2288,8 +2358,17 @@ document.getElementById("versionFooter").textContent = `Version ${APP_VERSION}`;
 // to the front. Quick syncs are a single small request, so once a minute is
 // fine; the limit just avoids repeats when switching apps back and forth.
 const AUTO_SYNC_MIN_INTERVAL = 60*1000;
+const RUN_DETAILS_VERSION = 1;
 async function autoSyncStravaIfDue(){
   if(!data.strava.refreshToken) return;
+  // Runs imported before heart rate etc. were stored: fetch the whole history
+  // once to fill those in. It only adds details and new runs, never removes.
+  if((data.strava.detailsVersion || 0) < RUN_DETAILS_VERSION && !syncInProgress){
+    data.strava.lastSyncAt = Date.now();
+    saveData();
+    await syncStravaRuns({full: true, reconcile: false});
+    return;
+  }
   const now = Date.now();
   const last = data.strava.lastSyncAt || 0;
   if(now - last < AUTO_SYNC_MIN_INTERVAL) return;
