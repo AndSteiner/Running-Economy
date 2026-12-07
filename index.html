@@ -718,7 +718,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-07.5";
+const APP_VERSION = "2026-12-07.6";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -1034,7 +1034,7 @@ function renderLog(){
         <div class="lr-title">${isCurrent ? "This week" : "Week " + isoWeekNumber(weekStart)}</div>
         <div class="lr-dates">${isCurrent ? "Week " + isoWeekNumber(weekStart) + " · " : ""}${formatWeekRange(weekStart)}</div>
       </div>
-      <div class="lr-km"><div class="lr-kmval">${formatKm(actual)} km</div>${limitHtml}</div>
+      <div class="lr-km"><div class="lr-kmval">${formatKm(actual, 2)} km</div>${limitHtml}</div>
       <div class="lr-pct">${pctHtml}</div>
     `;
     list.appendChild(row);
