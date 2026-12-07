@@ -475,6 +475,31 @@
   .saved-route .sr-name{display:block;font-weight:650;font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .saved-route .sr-sub{display:block;font-size:.78rem;color:var(--muted);font-variant-numeric:tabular-nums;}
   .save-row{display:flex;gap:8px;margin-top:14px;}
+  .stop-rows{display:flex;flex-direction:column;}
+  .stop-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--border);}
+  .stop-row:first-child{border-top:none;padding-top:0;}
+  .stop-toggle{flex:1;display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:650;font-size:.92rem;min-width:0;}
+  .stop-toggle small{display:block;font-weight:500;font-size:.76rem;color:var(--muted);}
+  .stop-toggle input{width:20px;height:20px;accent-color:var(--accent);flex-shrink:0;margin:0;}
+  .stop-ic{width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font:800 .68rem/1 var(--font);}
+  .stop-ic svg.icon{width:18px;height:18px;}
+  .stop-ic.food{background:color-mix(in srgb, var(--warn) 20%, transparent);color:var(--warn);}
+  .stop-ic.wc{background:color-mix(in srgb, #60a5fa 22%, transparent);color:#60a5fa;}
+  .stop-km{display:flex;align-items:center;gap:6px;font-size:.82rem;color:var(--muted);font-weight:600;}
+  .stop-km input{width:64px;height:40px;text-align:center;padding:0 6px;}
+  .stop-km input:disabled{opacity:.45;}
+  .route-stops{display:flex;flex-direction:column;margin:-4px 0 12px;}
+  .route-stops:empty{display:none;}
+  .route-stop{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--border);cursor:pointer;}
+  .route-stop:first-child{border-top:none;}
+  .route-stop .rs-main{flex:1;min-width:0;}
+  .route-stop .rs-name{font-weight:650;font-size:.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .route-stop .rs-sub{font-size:.76rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .route-stop .rs-km{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;}
+  .stop-pin{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:2.5px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.45);font:800 9px/1 var(--font);color:#fff;}
+  .stop-pin svg{width:14px;height:14px;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;}
+  .stop-pin.food{background:#d97706;}
+  .stop-pin.wc{background:#2563eb;}
   .garmin-steps{margin:12px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:10px;font-size:.9rem;}
   .garmin-steps li::marker{color:var(--accent);font-weight:700;}
   .save-row input{flex:1;min-width:0;}
@@ -496,6 +521,7 @@
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-left" viewBox="0 0 24 24"><path d="M14.5 18l-6-6 6-6"/></symbol>
   <symbol id="i-right" viewBox="0 0 24 24"><path d="M9.5 18l6-6-6-6"/></symbol>
+  <symbol id="i-cart" viewBox="0 0 24 24"><path d="M3 4h2.5l2.2 10.5h10.6L20.5 7H6.6"/><circle cx="9.5" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/></symbol>
   <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3.5 21 8l-9 4.5L3 8z"/><path d="m3 12 9 4.5 9-4.5M3 16l9 4.5 9-4.5"/></symbol>
   <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="18.5" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><path d="M8.5 18.5h7a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7h7"/></symbol>
   <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></symbol>
@@ -802,6 +828,29 @@
         <p class="hint" id="genHint"></p>
       </div>
 
+      <div class="card" id="stopsCard">
+        <div class="card-head">
+          <div class="titles">
+            <h2>Stops on the way</h2>
+            <p class="sub">Plan a detour to a shop for food or drinks, or to a public toilet.</p>
+          </div>
+        </div>
+        <div class="stop-rows">
+          <div class="stop-row">
+            <label class="stop-toggle"><input type="checkbox" id="stopFoodOn"><span class="stop-ic food"><svg class="icon"><use href="#i-cart"/></svg></span><span>Food &amp; drink<small>Supermarket or kiosk</small></span></label>
+            <div class="stop-km"><span>at</span><input type="text" id="stopFoodKm" inputmode="decimal" placeholder="½" aria-label="Food and drink stop at kilometre" autocomplete="off"><span>km</span></div>
+          </div>
+          <div class="stop-row">
+            <label class="stop-toggle"><input type="checkbox" id="stopWcOn"><span class="stop-ic wc">WC</span><span>Toilet<small>Public toilet</small></span></label>
+            <div class="stop-km"><span>at</span><input type="text" id="stopWcKm" inputmode="decimal" placeholder="½" aria-label="Toilet stop at kilometre" autocomplete="off"><span>km</span></div>
+          </div>
+        </div>
+        <div class="actions-row">
+          <button class="btn secondary" id="stopsAddBtn" style="flex:1;">Add stops to route</button>
+        </div>
+        <p class="hint" id="stopsHint">Generated routes include ticked stops automatically. Leave the km empty for half-way.</p>
+      </div>
+
       <div class="card">
         <div class="card-head">
           <div class="titles">
@@ -809,6 +858,7 @@
             <p class="sub" id="routeSub">Drag a point to move it.</p>
           </div>
         </div>
+        <div class="route-stops" id="routeStops"></div>
         <div class="route-stats">
           <div class="stat"><div class="label">Distance</div><div class="value" id="routeKm">0,00 km</div></div>
           <div class="stat"><div class="label">Est. time</div><div class="value" id="routeTime">–</div></div>
@@ -1046,7 +1096,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-07.23";
+const APP_VERSION = "2026-12-07.24";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -2805,7 +2855,7 @@ function outAndBack(){
     if(route.segments.some(s => s.pending)) setRouteStatus("Wait for the route to finish loading", 2500);
     return;
   }
-  const backWps = route.waypoints.slice(0, -1).reverse().map(w => ({...w}));
+  const backWps = route.waypoints.slice(0, -1).reverse().map(w => ({lat: w.lat, lng: w.lng}));
   const backSegs = route.segments.slice().reverse().map(s => ({coords: s.coords.slice().reverse(), pending: false, straight: s.straight, ferry: s.ferry}));
   route.waypoints.push(...backWps);
   route.segments.push(...backSegs);
@@ -2813,7 +2863,7 @@ function outAndBack(){
 }
 
 function moveWaypoint(i, latlng){
-  route.waypoints[i] = {lat: latlng.lat, lng: latlng.lng};
+  route.waypoints[i] = {lat: latlng.lat, lng: latlng.lng}; // a moved stop is no longer at the shop
   if(i > 0) routeSegment(i - 1);
   if(i < route.waypoints.length - 1) routeSegment(i);
   routeChanged();
@@ -2855,13 +2905,16 @@ function drawRoute(){
       // A loop ends on the start point: show just the start marker there.
       if(i === last && i > 0 && w.lat === route.waypoints[0].lat && w.lng === route.waypoints[0].lng) return;
       const cls = i === 0 ? "start" : (i === last ? "end" : "");
-      const m = L.marker([w.lat, w.lng], {draggable: true, icon: waypointIcon(cls), zIndexOffset: cls ? 1000 : 500});
+      const m = L.marker([w.lat, w.lng], {draggable: true, icon: w.stop ? stopIcon(w.stop.type) : waypointIcon(cls), zIndexOffset: w.stop ? 1200 : (cls ? 1000 : 500)});
       m.on("dragend", () => moveWaypoint(i, m.getLatLng()));
+      if(w.stop) m.bindPopup(stopPopupHtml(w.stop));
       m.addTo(route.layer);
     });
   }
 
   // Stats and controls
+  renderRouteStops();
+  document.getElementById("stopsAddBtn").disabled = route.waypoints.length < 2 || stops.busy;
   const pending = route.segments.some(s => s.pending);
   document.getElementById("routeKm").textContent = `${formatKm(km, 2)} km`;
   const pace = routePaceMinutes();
@@ -2936,7 +2989,7 @@ function saveCurrentRoute(){
     name,
     km: Math.round(km * 1000) / 1000,
     created: existing ? existing.created : toDateStr(new Date()),
-    waypoints: route.waypoints.map(w => roundLL([w.lat, w.lng])),
+    waypoints: route.waypoints.map(w => w.stop ? [...roundLL([w.lat, w.lng]), w.stop] : roundLL([w.lat, w.lng])),
     segments: route.segments.map(s => Object.assign({c: s.coords}, s.straight ? {s: 1} : {}, s.ferry ? {f: 1} : {}))
   };
   if(existing && !confirm(`Replace the saved route "${existing.name}"?`)) return;
@@ -2953,7 +3006,7 @@ function saveCurrentRoute(){
 function openSavedRoute(id){
   const r = data.routes.find(x => x.id === id);
   if(!r) return;
-  route.waypoints = r.waypoints.map(([lat, lng]) => ({lat, lng}));
+  route.waypoints = r.waypoints.map(([lat, lng, stop]) => stop ? {lat, lng, stop} : {lat, lng});
   route.segments = r.segments.map(s => ({coords: s.c, straight: !!s.s, ferry: !!s.f, pending: false}));
   document.getElementById("routeNameInput").value = r.name;
   document.getElementById("routeHint").textContent = "";
@@ -3059,6 +3112,243 @@ async function sendRouteToGarmin(){
   document.getElementById("garminAgainBtn").onclick = () => downloadGpx(gpx);
   openSheet("garminSheet");
 }
+
+/* ---------- Stops on the way ----------
+   Finds a supermarket/kiosk or a public toilet close to the route, around
+   the kilometre the user picked, using OpenStreetMap data from the Overpass
+   API, and makes the route go through it. The best place is the one that
+   balances being near the chosen kilometre with a short detour. */
+const OVERPASS_URLS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
+const STOP_TYPES = {
+  food: {
+    label: "Food & drink",
+    query: '["shop"~"^(supermarket|convenience|kiosk)$"]',
+    kind: tags => ({supermarket: "Supermarket", convenience: "Kiosk", kiosk: "Kiosk"}[tags.shop] || "Shop")
+  },
+  wc: {
+    label: "Toilet",
+    query: '["amenity"="toilets"]["access"!~"^(private|customers|no)$"]',
+    kind: () => "Public toilet"
+  }
+};
+const STOPS_KEY = "lobeokonomi-route-stops";
+const stops = {busy: false};
+
+function stopIcon(type){
+  const inner = type === "food" ? '<svg viewBox="0 0 24 24"><path d="M3 4h2.5l2.2 10.5h10.6L20.5 7H6.6"/><circle cx="9.5" cy="19" r="1.3"/><circle cx="17" cy="19" r="1.3"/></svg>' : "WC";
+  return L.divIcon({className: "", html: `<div class="stop-pin ${type}">${inner}</div>`, iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -14]});
+}
+function stopPopupHtml(st){
+  return `<b>${escapeRouteText(st.name || STOP_TYPES[st.type].kind({}))}</b><br>${escapeRouteText(st.kind || "")}` +
+    (st.hours ? `<br><small>${escapeRouteText(st.hours)}</small>` : "");
+}
+
+// Saved choices: {food: {on, km}, wc: {on, km}}
+function loadStopPrefs(){
+  try{ const v = JSON.parse(localStorage.getItem(STOPS_KEY)); if(v && typeof v === "object") return v; }catch(e){}
+  return {};
+}
+function saveStopPrefs(){
+  const v = {};
+  [["food", "stopFood"], ["wc", "stopWc"]].forEach(([k, id]) => {
+    v[k] = {on: document.getElementById(id + "On").checked, km: document.getElementById(id + "Km").value.trim()};
+  });
+  localStorage.setItem(STOPS_KEY, JSON.stringify(v));
+}
+// The ticked stops as [{type, km}], with an empty km meaning half-way.
+function wantedStops(totalKm){
+  const out = [];
+  [["food", "stopFood"], ["wc", "stopWc"]].forEach(([type, id]) => {
+    if(!document.getElementById(id + "On").checked) return;
+    let km = parseDecimal(document.getElementById(id + "Km").value);
+    if(!(km > 0)) km = totalKm / 2;
+    out.push({type, km});
+  });
+  return out.sort((a, b) => a.km - b.km);
+}
+
+// Position of each route coordinate along the route, in km.
+function cumulativeKm(coords){
+  const cum = [0];
+  for(let i = 1; i < coords.length; i++) cum.push(cum[i-1] + haversineKm(coords[i-1], coords[i]));
+  return cum;
+}
+
+async function overpassQuery(q){
+  for(const url of OVERPASS_URLS){
+    try{
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 25000);
+      const res = await fetch(url, {method: "POST", body: "data=" + encodeURIComponent(q), signal: ctrl.signal,
+        headers: {"Content-Type": "application/x-www-form-urlencoded"}});
+      clearTimeout(timer);
+      if(!res.ok) continue;
+      const json = await res.json();
+      if(Array.isArray(json.elements)) return json.elements;
+    }catch(e){}
+  }
+  return null;
+}
+
+// Finds the best place of one type near km `target` on the current route.
+// Returns {lat, lng, stop} or null (none found) or undefined (lookup failed).
+async function findStop(type, target){
+  const coords = routeCoords();
+  const cum = cumulativeKm(coords);
+  const total = cum[cum.length-1];
+  const t = Math.min(Math.max(target, 0.2), Math.max(total - 0.2, 0.2));
+  const half = Math.max(0.8, total * 0.15);
+  const from = Math.max(0, t - half), to = Math.min(total, t + half);
+
+  // Points every ~150 m along the stretch (with their km), used both as the
+  // line for Overpass "around" and to measure how far off the route a place is.
+  const samples = [];
+  for(let i = 1; i < coords.length; i++){
+    const segKm = cum[i] - cum[i-1];
+    const n = Math.max(1, Math.ceil(segKm / 0.15));
+    for(let j = 0; j < n; j++){
+      const km = cum[i-1] + segKm * j / n;
+      if(km < from || km > to) continue;
+      const f = j / n;
+      samples.push({km, c: [coords[i-1][0] + (coords[i][0]-coords[i-1][0])*f, coords[i-1][1] + (coords[i][1]-coords[i-1][1])*f]});
+    }
+  }
+  if(samples.length < 2) return null;
+  const step = Math.ceil(samples.length / 120); // keep the request small
+  const line = samples.filter((_, i) => i % step === 0).map(x => [+x.c[0].toFixed(5), +x.c[1].toFixed(5)]);
+  const lineStr = line.map(c => `${c[0]},${c[1]}`).join(",");
+
+  for(const radius of [350, 800]){
+    const q = `[out:json][timeout:20];nwr${STOP_TYPES[type].query}(around:${radius},${lineStr});out center tags 60;`;
+    const els = await overpassQuery(q);
+    if(els === null) return undefined;
+    let best = null;
+    els.forEach(el => {
+      const lat = el.lat ?? el.center?.lat, lng = el.lon ?? el.center?.lon;
+      if(lat === undefined || lng === undefined) return;
+      // Nearest point of the stretch to this place.
+      let d = Infinity, at = t;
+      samples.forEach(x => {
+        const di = haversineKm(x.c, [lat, lng]);
+        if(di < d){ d = di; at = x.km; }
+      });
+      // Each km away from the chosen spot counts like 400 m of extra running.
+      const score = Math.abs(at - t) * 0.4 + d * 2;
+      if(!best || score < best.score){
+        const tags = el.tags || {};
+        best = {score, lat, lng, at, stop: {
+          type, name: tags.name || tags.brand || "", kind: STOP_TYPES[type].kind(tags),
+          hours: tags.opening_hours || (tags.fee === "yes" ? "Fee" : "")
+        }};
+      }
+    });
+    if(best) return best;
+  }
+  return null;
+}
+
+// Makes the route pass through a found place: the segment at that point is
+// split in two, each half following paths.
+async function insertStop(found){
+  const coords = routeCoords();
+  // Which segment is the place nearest to?
+  let segIdx = 0, bestD = Infinity;
+  route.segments.forEach((seg, i) => seg.coords.forEach(c => {
+    const d = haversineKm(c, [found.lat, found.lng]);
+    if(d < bestD){ bestD = d; segIdx = i; }
+  }));
+  if(!coords.length) return;
+  const a = route.waypoints[segIdx], b = route.waypoints[segIdx + 1];
+  const p = {lat: found.lat, lng: found.lng, stop: found.stop};
+  const [s1, s2] = await Promise.all([fetchSegment(a, p, true), fetchSegment(p, b, true)]);
+  route.waypoints.splice(segIdx + 1, 0, p);
+  route.segments.splice(segIdx, 1, {...s1, pending: false}, {...s2, pending: false});
+}
+
+// Removes earlier stops of the given types, joining the route back up.
+async function removeStops(types){
+  for(let i = route.waypoints.length - 2; i >= 1; i--){
+    const w = route.waypoints[i];
+    if(!w.stop || !types.includes(w.stop.type)) continue;
+    const seg = await fetchSegment(route.waypoints[i-1], route.waypoints[i+1], true);
+    route.waypoints.splice(i, 1);
+    route.segments.splice(i - 1, 2, {...seg, pending: false});
+  }
+}
+
+// Adds the wanted stops to the current route; returns a note for the user.
+async function addStopsToRoute(wanted){
+  if(route.waypoints.length < 2 || !wanted.length) return "";
+  stops.busy = true;
+  const notes = [];
+  try{
+    await removeStops(wanted.map(w => w.type));
+    for(const w of wanted){
+      const found = await findStop(w.type, w.km);
+      if(found === undefined){ notes.push("Couldn't look up places right now. Try again in a moment."); break; }
+      if(found === null){ notes.push(`No ${w.type === "food" ? "supermarket or kiosk" : "public toilet"} found near ${formatKm(w.km, 1)} km.`); continue; }
+      await insertStop(found);
+    }
+  }finally{
+    stops.busy = false;
+    routeChanged();
+  }
+  return notes.join(" ");
+}
+
+// The stops on the current route, listed in the route card.
+function renderRouteStops(){
+  const box = document.getElementById("routeStops");
+  if(!box) return;
+  const list = [];
+  let km = 0;
+  route.waypoints.forEach((w, i) => {
+    if(i > 0) km += coordsKm(route.segments[i-1] ? route.segments[i-1].coords : []);
+    if(w.stop) list.push({w, km});
+  });
+  box.innerHTML = list.map(({w, km}, i) => `
+    <div class="route-stop" data-stop="${i}">
+      <span class="stop-ic ${w.stop.type}">${w.stop.type === "food" ? '<svg class="icon"><use href="#i-cart"/></svg>' : "WC"}</span>
+      <div class="rs-main">
+        <div class="rs-name">${escapeRouteText(w.stop.name || w.stop.kind)}</div>
+        <div class="rs-sub">${escapeRouteText([w.stop.name ? w.stop.kind : "", w.stop.hours].filter(Boolean).join(" · ") || "Opening hours unknown")}</div>
+      </div>
+      <span class="rs-km">${formatKm(km, 1)} km</span>
+    </div>`).join("");
+  box.querySelectorAll("[data-stop]").forEach(row => row.addEventListener("click", () => {
+    const {w} = list[+row.dataset.stop];
+    if(route.map){
+      route.map.setView([w.lat, w.lng], Math.max(route.map.getZoom(), 16));
+      document.querySelector('.page[data-key="routes"]').scrollTo({top: 0, behavior: "smooth"});
+    }
+  }));
+}
+
+(() => {
+  const prefs = loadStopPrefs();
+  [["food", "stopFood"], ["wc", "stopWc"]].forEach(([k, id]) => {
+    const on = document.getElementById(id + "On"), km = document.getElementById(id + "Km");
+    on.checked = !!(prefs[k] && prefs[k].on);
+    km.value = (prefs[k] && prefs[k].km) || "";
+    km.disabled = !on.checked;
+    on.addEventListener("change", () => { km.disabled = !on.checked; saveStopPrefs(); });
+    km.addEventListener("input", saveStopPrefs);
+  });
+  document.getElementById("stopsAddBtn").addEventListener("click", async () => {
+    const hint = document.getElementById("stopsHint");
+    if(route.waypoints.length < 2 || stops.busy) return;
+    if(route.segments.some(s => s.pending)){ setRouteStatus("Wait for the route to finish loading", 2500); return; }
+    const wanted = wantedStops(coordsKm(routeCoords()));
+    if(!wanted.length){ hint.textContent = "Tick Food & drink or Toilet first."; return; }
+    const btn = document.getElementById("stopsAddBtn");
+    btn.disabled = true;
+    setRouteStatus("Finding stops…");
+    const note = await addStopsToRoute(wanted);
+    setRouteStatus(null);
+    hint.textContent = note || "Stops added. Tap a stop below the map to see it.";
+    if(route.map) route.map.fitBounds(L.latLngBounds(routeCoords()), {padding: [30, 30]});
+  });
+})();
 
 /* ---------- Route generator ----------
    Builds a route of roughly the asked length from a start point. A loop goes
@@ -3238,15 +3528,20 @@ function genStartPoint(){
 
 async function generateRoute(newDirection){
   if(gen.busy || !route.map) return;
-  const target = parseDecimal(document.getElementById("genKmInput").value);
+  let target = parseDecimal(document.getElementById("genKmInput").value);
   const hint = document.getElementById("genHint");
   if(!(target >= 1 && target <= 60)){ hint.textContent = "Enter a length between 1 and 60 km."; return; }
   hint.textContent = "";
   gen.busy = true;
   document.getElementById("genBtn").disabled = true;
   document.getElementById("genAgainBtn").disabled = true;
+  const wanted = wantedStops(target);
+  // Leave a little room for the detours to the stops.
+  const fullTarget = target;
+  if(wanted.length && target > 3) target = target - 0.25 * wanted.length;
   try{
-    const start = (!route.waypoints.length && newDirection && gen.start) ? gen.start : await genStartPoint();
+    const start = (!route.waypoints.length && newDirection && gen.start) ? {lat: gen.start.lat, lng: gen.start.lng} : await genStartPoint();
+    delete start.stop;
     gen.start = start; gen.km = target;
     gen.bearing = Math.random() * 360;
     setRouteStatus("Generating route…");
@@ -3315,11 +3610,18 @@ async function generateRoute(newDirection){
     routeChanged();
     route.map.fitBounds(L.latLngBounds(routeCoords()), {padding: [30, 30]});
     setRouteStatus(null);
+    let stopNote = "";
+    if(foundKm !== null && wanted.length){
+      setRouteStatus("Finding stops…");
+      stopNote = await addStopsToRoute(wanted);
+      setRouteStatus(null);
+    }
     if(foundKm !== null){
       const km = coordsKm(routeCoords());
-      hint.textContent = usesFerry
+      const withStops = wanted.length && route.waypoints.some(w => w.stop);
+      hint.textContent = stopNote ? stopNote : withStops ? `${formatKm(km, 1)} km including the detours to your stops.` : usesFerry
         ? "Couldn't find a loop here without a ferry crossing. Try another, or move the start away from the water."
-        : Math.abs(km / target - 1) > 0.1
+        : Math.abs(km / fullTarget - 1) > 0.1
         ? `Closest found: ${formatKm(km, 1)} km. Try another, or drag a point to adjust.`
         : "Not quite right? Try another direction, or drag a point to adjust.";
     }
