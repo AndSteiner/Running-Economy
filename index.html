@@ -1017,7 +1017,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-07.17";
+const APP_VERSION = "2026-12-07.18";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -2987,7 +2987,9 @@ function removeSpurs(coords){
   return out;
 }
 
-// Share of the route that runs along a stretch it has already used.
+// Share of the route that runs along a stretch it has already used. Running
+// the same way out of and back into the start is fine, so a repeat where the
+// first quarter of the route meets the last quarter isn't counted.
 function overlapShare(coords){
   const step = 0.015, samples = [];
   for(let i = 1; i < coords.length; i++){
@@ -3004,7 +3006,7 @@ function overlapShare(coords){
     const key = cellKey(s);
     const first = seen.get(key);
     if(first === undefined) seen.set(key, i);
-    else if(i - first > 8) repeated++;
+    else if(i - first > 8 && !(first < samples.length * 0.25 && i > samples.length * 0.75)) repeated++;
   });
   return samples.length ? repeated / samples.length : 0;
 }
