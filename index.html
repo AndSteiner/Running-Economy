@@ -442,11 +442,11 @@
   .page-order-item .page-order-label{flex:1;}
 
   /* ---------- Routes ---------- */
-  .map-card{padding:0;overflow:hidden;position:relative;}
+  .map-card{padding:0;overflow:hidden;position:relative;isolation:isolate;} /* keeps map buttons below sheets and the tab bar */
   .route-map{height:min(52vh,460px);min-height:260px;background:var(--surface-2);touch-action:none;z-index:0;}
   .route-map .leaflet-control-attribution{font-size:10px;background:color-mix(in srgb, var(--surface) 80%, transparent);color:var(--muted);}
   .route-map .leaflet-control-attribution a{color:var(--muted);}
-  [data-theme="dark"] .route-map .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.7);}
+  [data-theme="dark"] .route-map.style-detailed .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.7);}
   .map-tools{position:absolute;top:10px;right:10px;z-index:500;display:flex;flex-direction:column;gap:8px;}
   .map-tools .icon-btn{background:var(--surface);color:var(--text);box-shadow:var(--shadow);border:1px solid var(--border);}
   .map-tools .icon-btn:disabled{opacity:.4;cursor:default;}
@@ -495,6 +495,7 @@
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-left" viewBox="0 0 24 24"><path d="M14.5 18l-6-6 6-6"/></symbol>
   <symbol id="i-right" viewBox="0 0 24 24"><path d="M9.5 18l6-6-6-6"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3.5 21 8l-9 4.5L3 8z"/><path d="m3 12 9 4.5 9-4.5M3 16l9 4.5 9-4.5"/></symbol>
   <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="18.5" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><path d="M8.5 18.5h7a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7h7"/></symbol>
   <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14.5 4 9.5l5-5"/><path d="M4 9.5h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
@@ -758,6 +759,7 @@
         <div id="routeMap" class="route-map" aria-label="Route map"></div>
         <p class="map-hint" id="routeMapHint">Tap the map to set a start point, then tap again to add the next point.</p>
         <div class="map-tools">
+          <button class="icon-btn" id="routeStyleBtn" aria-label="Map style" title="Map style"><svg class="icon"><use href="#i-layers"/></svg></button>
           <button class="icon-btn" id="routeLocateBtn" aria-label="Show my location" title="My location"><svg class="icon"><use href="#i-locate"/></svg></button>
           <button class="icon-btn" id="routeUndoBtn" aria-label="Undo last point" title="Undo"><svg class="icon"><use href="#i-undo"/></svg></button>
           <button class="icon-btn" id="routeClearBtn" aria-label="Clear route" title="Clear"><svg class="icon"><use href="#i-trash"/></svg></button>
@@ -1043,7 +1045,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-07.20";
+const APP_VERSION = "2026-12-07.21";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -1125,6 +1127,7 @@ function setTheme(theme){
   applyTheme(theme);
   if(typeof renderCharts === "function") renderCharts();
   if(typeof drawRoute === "function") drawRoute();
+  if(typeof applyMapStyle === "function") applyMapStyle();
 }
 
 /* ---------- Date helpers ---------- */
@@ -2535,6 +2538,42 @@ const FOOT_ROUTER = "https://routing.openstreetmap.de/routed-foot/route/v1/drivi
 const ROUTE_MODE_KEY = "lobeokonomi-route-mode";
 const ROUTE_PACE_KEY = "lobeokonomi-route-pace";
 const ROUTE_VIEW_KEY = "lobeokonomi-route-view";
+const ROUTE_STYLE_KEY = "lobeokonomi-route-map-style";
+
+/* Map styles. "Clean" uses CARTO's calmer basemaps (Voyager in light mode,
+   Dark Matter in dark mode) built on OpenStreetMap data; "Detailed" is the
+   standard OpenStreetMap map with every path and label, colour-inverted in
+   dark mode. */
+const OSM_CREDIT = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
+const MAP_STYLES = {
+  clean: {
+    label: "Clean map",
+    url: theme => theme === "dark"
+      ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+      : "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+    options: {subdomains: "abcd", maxZoom: 20, attribution: OSM_CREDIT + ' &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>'}
+  },
+  detailed: {
+    label: "Detailed map",
+    url: () => "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    options: {maxZoom: 19, attribution: OSM_CREDIT}
+  }
+};
+let mapStyle = localStorage.getItem(ROUTE_STYLE_KEY) === "detailed" ? "detailed" : "clean";
+
+function applyMapStyle(){
+  if(!route.map) return;
+  const theme = document.body.getAttribute("data-theme") === "light" ? "light" : "dark";
+  const st = MAP_STYLES[mapStyle];
+  const url = st.url(theme);
+  if(route.base && route.base._url === url) return;
+  if(route.base) route.map.removeLayer(route.base);
+  route.base = L.tileLayer(url, st.options).addTo(route.map);
+  route.base.bringToBack();
+  const el = document.getElementById("routeMap");
+  el.classList.toggle("style-detailed", mapStyle === "detailed");
+  el.classList.toggle("style-clean", mapStyle === "clean");
+}
 const ROUTE_DEFAULT_VIEW = {lat: 55.6761, lng: 12.5683, zoom: 13};
 
 const route = {
@@ -2588,12 +2627,9 @@ function initRouteMap(){
   }catch(e){}
   const map = L.map("routeMap", {zoomControl: false, attributionControl: true})
     .setView([view.lat, view.lng], view.zoom);
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
-  }).addTo(map);
   map.attributionControl.setPrefix(false);
   route.map = map;
+  applyMapStyle();
   route.layer = L.layerGroup().addTo(map);
   route.line = L.polyline([], {color: cssVar("--accent"), weight: 5, opacity: .9, lineJoin: "round"}).addTo(map);
   map.on("click", e => addWaypoint(e.latlng));
@@ -3280,6 +3316,12 @@ document.getElementById("routeClearBtn").addEventListener("click", () => {
   clearRoute();
 });
 document.getElementById("routeLocateBtn").addEventListener("click", () => { if(route.map) locateMe(); });
+document.getElementById("routeStyleBtn").addEventListener("click", () => {
+  mapStyle = mapStyle === "clean" ? "detailed" : "clean";
+  localStorage.setItem(ROUTE_STYLE_KEY, mapStyle);
+  applyMapStyle();
+  setRouteStatus(MAP_STYLES[mapStyle].label, 1500);
+});
 document.getElementById("routeLoopBtn").addEventListener("click", loopToStart);
 document.getElementById("routeOutBackBtn").addEventListener("click", outAndBack);
 document.getElementById("routeGpxBtn").addEventListener("click", exportRouteGpx);
