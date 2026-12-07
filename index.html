@@ -262,6 +262,23 @@
   .run-meta{text-align:right;font-size:.82rem;color:var(--muted);line-height:1.35;font-variant-numeric:tabular-nums;}
   .run-meta b{color:var(--text);font-weight:600;}
 
+  .sync-row{display:flex;align-items:center;justify-content:center;gap:4px;margin:10px -6px -8px;padding-top:6px;border-top:1px solid var(--border);font-size:.8rem;color:var(--muted);}
+  .sync-row[hidden]{display:none;}
+  .sync-row .icon-btn{width:36px;height:36px;}
+  .sync-row .icon-btn svg.icon{width:18px;height:18px;}
+  .sync-row.syncing .icon-btn svg{animation:spin .9s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  .page[data-key="log"]{position:relative;}
+  .ptr{
+    position:absolute;left:50%;top:-34px;margin-left:-18px;z-index:5;
+    width:36px;height:36px;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;
+    background:var(--surface-3);color:var(--muted);box-shadow:var(--shadow);
+    opacity:0;pointer-events:none;
+  }
+  .ptr.ready{color:var(--accent);}
+  .ptr svg.icon{width:18px;height:18px;}
+
   /* ---------- Weekly log ---------- */
   .log-list{display:flex;flex-direction:column;}
   .log-row{display:grid;grid-template-columns:1fr auto 84px;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--border);}
@@ -383,6 +400,7 @@
   <symbol id="i-tools" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M9.5 2.5h5M12 2.5V6M18.5 6.5l1.5-1.5"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><path d="M19.38 10.19 L21.89 10.51 L21.89 13.49 L19.38 13.81 L18.50 15.94 L20.05 17.93 L17.93 20.05 L15.94 18.50 L13.81 19.38 L13.49 21.89 L10.51 21.89 L10.19 19.38 L8.06 18.50 L6.07 20.05 L3.95 17.93 L5.50 15.94 L4.62 13.81 L2.11 13.49 L2.11 10.51 L4.62 10.19 L5.50 8.06 L3.95 6.07 L6.07 3.95 L8.06 5.50 L10.19 4.62 L10.51 2.11 L13.49 2.11 L13.81 4.62 L15.94 5.50 L17.93 3.95 L20.05 6.07 L18.50 8.06Z"/><circle cx="12" cy="12" r="3.2"/></symbol>
   <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M18 7h2M4 17h3M12 17h8"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="9.5" cy="17" r="2.5"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66L20 8.5"/><path d="M20 3.5v5h-5"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-left" viewBox="0 0 24 24"><path d="M14.5 18l-6-6 6-6"/></symbol>
   <symbol id="i-right" viewBox="0 0 24 24"><path d="M9.5 18l6-6-6-6"/></symbol>
@@ -401,6 +419,7 @@
 
   <!-- ================= LOG ================= -->
   <section class="page" data-page="0" data-key="log" aria-label="Log">
+    <div class="ptr" id="ptr" aria-hidden="true"><svg class="icon"><use href="#i-refresh"/></svg></div>
     <div class="wrap">
       <div class="card hero-card">
         <div class="week-nav">
@@ -437,6 +456,10 @@
           <button class="link-btn" id="todayWeekBtn">Back to this week</button>
         </div>
         <div class="runs-list" id="tripsList"></div>
+        <div class="sync-row" id="syncRow" hidden>
+          <span id="syncText"></span>
+          <button class="icon-btn" id="syncNowBtn" aria-label="Sync with Strava now" title="Sync now"><svg class="icon"><use href="#i-refresh"/></svg></button>
+        </div>
       </div>
 
       <div class="card">
@@ -611,9 +634,11 @@
       <div class="actions-row">
         <button class="btn" id="stravaConnectBtn">Connect to Strava</button>
         <button class="btn secondary small" id="stravaSyncBtn" style="display:none;">Fetch new runs</button>
+        <button class="btn secondary small" id="stravaFullSyncBtn" style="display:none;">Full re-sync</button>
         <button class="btn danger small" id="stravaDisconnectBtn" style="display:none;">Disconnect</button>
       </div>
       <p class="hint" id="stravaStatus"></p>
+      <p class="hint" id="stravaFullHint" style="display:none;">New runs are fetched each time you open the app, or pull down on the Log page. Full re-sync checks every run against Strava and brings edits and deletions across.</p>
     </div>
 
     <div class="group-label">Appearance</div>
@@ -718,7 +743,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-07.7";
+const APP_VERSION = "2026-12-07.8";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -758,7 +783,12 @@ const STRINGS = {
   strava_login_cancelled: "Strava login was cancelled.",
   strava_connecting: "Connecting to Strava…",
   strava_login_error: "Error during Strava login: {msg}",
-  strava_fetching: "Fetching runs from Strava…",
+  strava_fetching: "Fetching new runs from Strava…",
+  strava_fetching_all: "Checking all runs against Strava…",
+  strava_updated: "{n} run(s) updated from Strava.",
+  strava_removed: "{n} run(s) removed (no longer a run on Strava).",
+  strava_rate_limited: "Strava's request limit was reached. Try again in a few minutes.",
+  strava_full_confirm: "Check every run against Strava? Edits made on Strava are copied here, and runs deleted on Strava (or changed to another sport) are removed here too.",
   strava_imported: "{n} new run{plural} imported from Strava.",
   strava_none_new: "No new runs to fetch from Strava.",
   strava_backfilled: "{n} existing run(s) got time and pace added.",
@@ -1629,6 +1659,9 @@ function renderStravaStatus(){
   const connected = !!data.strava.refreshToken;
   document.getElementById("stravaConnectBtn").style.display = connected ? "none" : "";
   document.getElementById("stravaSyncBtn").style.display = connected ? "" : "none";
+  document.getElementById("stravaFullSyncBtn").style.display = connected ? "" : "none";
+  document.getElementById("stravaFullHint").style.display = connected ? "" : "none";
+  renderSyncLine();
   document.getElementById("stravaDisconnectBtn").style.display = connected ? "" : "none";
   if(!stravaConfigured()){
     stravaStatusMsg(t("strava_not_configured"));
@@ -1665,7 +1698,10 @@ document.getElementById("stravaDisconnectBtn").addEventListener("click", () => {
   renderStravaStatus();
 });
 
-document.getElementById("stravaSyncBtn").addEventListener("click", syncStravaRuns);
+document.getElementById("stravaSyncBtn").addEventListener("click", () => syncStravaRuns());
+document.getElementById("stravaFullSyncBtn").addEventListener("click", () => {
+  if(confirm(t("strava_full_confirm"))) syncStravaRuns({full: true});
+});
 
 async function handleStravaRedirect(){
   const params = new URLSearchParams(location.search);
@@ -1697,7 +1733,7 @@ async function handleStravaRedirect(){
     data.strava.athleteName = tok.athlete ? `${tok.athlete.firstname} ${tok.athlete.lastname}` : null;
     saveData();
     renderStravaStatus();
-    await syncStravaRuns();
+    await syncStravaRuns({full: true});
   }catch(err){
     stravaStatusMsg(t("strava_login_error", {msg: err.message}));
   }
@@ -1724,27 +1760,65 @@ async function ensureStravaToken(){
   return data.strava.accessToken;
 }
 
-async function syncStravaRuns(){
+// Seconds since 1970 of the newest run we know about. Quick syncs ask Strava
+// only for activities after this (with a margin), instead of the whole history.
+function latestKnownRunEpoch(){
+  if(data.strava.latestStart) return data.strava.latestStart;
+  let maxDate = null;
+  Object.values(data.tripsByWeek).forEach(w => w.trips.forEach(tr => {
+    const d = tripDate(tr);
+    if(d && (!maxDate || d > maxDate)) maxDate = d;
+  }));
+  return maxDate ? Math.floor(Date.parse(maxDate + "T00:00:00Z") / 1000) : null;
+}
+// Runs can be uploaded late (watch synced the next day), so a quick sync also
+// looks a few days back. Runs already imported are skipped by their id.
+const QUICK_SYNC_LOOKBACK = 3*24*3600;
+
+let syncInProgress = null;
+// Only one sync at a time: a second call while one runs gets the same promise.
+function syncStravaRuns(opts = {}){
+  if(syncInProgress) return syncInProgress;
+  syncInProgress = doStravaSync(opts).finally(() => {
+    syncInProgress = null;
+    renderSyncLine();
+  });
+  renderSyncLine();
+  return syncInProgress;
+}
+
+async function fetchStravaActivities(token, after){
+  let page = 1, all = [];
+  while(true){
+    const params = new URLSearchParams({page, per_page: 100});
+    if(after) params.set("after", after);
+    const res = await fetch(`${STRAVA_WORKER_URL}/activities?${params}`, {
+      headers: {"Authorization": `Bearer ${token}`}
+    });
+    if(res.status === 429) throw new Error(t("strava_rate_limited"));
+    if(!res.ok) throw new Error(`could not fetch activities (${res.status})`);
+    const batch = await res.json();
+    if(!Array.isArray(batch)) throw new Error("unexpected answer from Strava");
+    all = all.concat(batch);
+    if(batch.length < 100) break;
+    page++;
+  }
+  return all;
+}
+
+async function doStravaSync({full = false} = {}){
   if(!stravaConfigured()) return;
-  stravaStatusMsg(t("strava_fetching"));
+  stravaStatusMsg(t(full ? "strava_fetching_all" : "strava_fetching"));
   try{
     const token = await ensureStravaToken();
     if(!token) throw new Error("not connected to Strava yet");
 
-    // No "after" limit: fetch the whole history, not just the last 90 days.
-    let page = 1, allActivities = [];
-    while(true){
-      const res = await fetch(`${STRAVA_WORKER_URL}/activities?page=${page}&per_page=100`, {
-        headers: {"Authorization": `Bearer ${token}`}
-      });
-      if(!res.ok) throw new Error(`could not fetch activities (${res.status})`);
-      const batch = await res.json();
-      allActivities = allActivities.concat(batch);
-      if(!Array.isArray(batch) || batch.length < 100) break;
-      page++;
-    }
-
+    const latest = latestKnownRunEpoch();
+    const after = (!full && latest) ? latest - QUICK_SYNC_LOOKBACK : null;
+    const allActivities = await fetchStravaActivities(token, after);
     const runs = allActivities.filter(a => a.type === "Run" || a.sport_type === "Run" || a.sport_type === "TrailRun");
+    const runDate = run => (run.start_date_local || run.start_date).slice(0,10);
+    const runSeconds = run => typeof run.moving_time === "number" ? run.moving_time : null;
 
     // Find an already imported run again: first by stored Strava id (runs
     // imported after ids were added), otherwise by date+distance (older runs
@@ -1764,8 +1838,8 @@ async function syncStravaRuns(){
     const newRunsByWeek = {};
     let backfilled = 0;
     runs.forEach(run => {
-      const dateLocal = (run.start_date_local || run.start_date).slice(0,10);
-      const seconds = typeof run.moving_time === "number" ? run.moving_time : null;
+      const dateLocal = runDate(run);
+      const seconds = runSeconds(run);
 
       if(data.strava.importedIds.includes(run.id)){
         const existing = findExistingTrip(run, dateLocal);
@@ -1794,21 +1868,117 @@ async function syncStravaRuns(){
       });
     });
 
+    // A full re-sync also brings edits made on Strava across, and removes runs
+    // that are no longer runs on Strava (deleted, or changed to another sport).
+    // Only runs that came from Strava (they have an id) are touched.
+    let updated = 0, removed = 0;
+    if(full){
+      const byId = new Map(runs.map(r => [r.id, r]));
+      Object.keys(data.tripsByWeek).forEach(weekKey => {
+        const week = data.tripsByWeek[weekKey];
+        week.trips = week.trips.filter(trip => {
+          if(!trip || typeof trip !== "object" || trip.id == null) return true;
+          const run = byId.get(trip.id);
+          if(!run){ removed++; return false; }
+          const value = (run.distance/1000).toFixed(2), date = runDate(run), seconds = runSeconds(run);
+          if(trip.value !== value || trip.date !== date || trip.seconds !== seconds){
+            trip.value = value; trip.seconds = seconds;
+            updated++;
+            if(trip.date !== date){
+              trip.date = date;
+              if(toMonday(date) !== weekKey){
+                ensureWeek(toMonday(date)).trips.push(trip);
+                return false;
+              }
+            }
+          }
+          return true;
+        });
+      });
+      Object.values(data.tripsByWeek).forEach(w => w.trips.sort((a,b) => (tripDate(a) || "").localeCompare(tripDate(b) || "")));
+      const stillThere = new Set(Object.values(data.tripsByWeek).flatMap(w => w.trips.map(tr => tr && tr.id)).filter(id => id != null));
+      data.strava.importedIds = data.strava.importedIds.filter(id => stillThere.has(id) || byId.has(id));
+    }
+
+    const newest = runs.reduce((m, r) => Math.max(m, Math.floor(Date.parse(r.start_date) / 1000) || 0), 0);
+    if(newest && newest > (data.strava.latestStart || 0)) data.strava.latestStart = newest;
+    if(full) data.strava.latestStart = newest || null;
+    data.strava.lastSuccessAt = Date.now();
+
     saveData();
     renderAll();
     renderStravaStatus();
     const msgParts = [];
-    if(imported > 0){
-      msgParts.push(t("strava_imported", {n: imported, plural: imported === 1 ? "" : "s"}));
-    }
-    if(backfilled > 0){
-      msgParts.push(t("strava_backfilled", {n: backfilled}));
-    }
-    stravaStatusMsg(msgParts.length ? msgParts.join(" ") : t("strava_none_new"));
+    if(imported > 0) msgParts.push(t("strava_imported", {n: imported, plural: imported === 1 ? "" : "s"}));
+    if(backfilled > 0) msgParts.push(t("strava_backfilled", {n: backfilled}));
+    if(updated > 0) msgParts.push(t("strava_updated", {n: updated}));
+    if(removed > 0) msgParts.push(t("strava_removed", {n: removed}));
+    const msg = msgParts.length ? msgParts.join(" ") : t("strava_none_new");
+    stravaStatusMsg(msg);
+    if(imported > 0) syncFlash = t("strava_imported", {n: imported, plural: imported === 1 ? "" : "s"});
   }catch(err){
     stravaStatusMsg(t("strava_error", {msg: err.message}));
+    syncError = err.message;
   }
 }
+
+/* ---------- Sync status on the Log page ---------- */
+let syncFlash = null;   // short message after a sync that found new runs
+let syncError = null;
+function timeAgo(ms){
+  const s = Math.max(0, (Date.now() - ms) / 1000);
+  if(s < 45) return "just now";
+  if(s < 3600) return `${Math.max(1, Math.round(s/60))} min ago`;
+  if(s < 24*3600) return `${Math.round(s/3600)} h ago`;
+  return formatDayMonth(toDateStr(new Date(ms)));
+}
+function renderSyncLine(){
+  const row = document.getElementById("syncRow");
+  const connected = !!data.strava.refreshToken && stravaConfigured();
+  row.hidden = !connected;
+  if(!connected) return;
+  const text = document.getElementById("syncText");
+  const syncing = !!syncInProgress;
+  row.classList.toggle("syncing", syncing);
+  document.getElementById("syncNowBtn").disabled = syncing;
+  if(syncing) text.textContent = "Syncing with Strava…";
+  else if(syncError){ text.textContent = "Sync failed: " + syncError; syncError = null; }
+  else if(syncFlash){ text.textContent = syncFlash; syncFlash = null; setTimeout(renderSyncLine, 4000); }
+  else text.textContent = data.strava.lastSuccessAt ? `Synced with Strava ${timeAgo(data.strava.lastSuccessAt)}` : "Not synced yet";
+}
+document.getElementById("syncNowBtn").addEventListener("click", () => syncStravaRuns());
+
+// Pull down on the Log page to sync, like in most apps.
+(function setupPullToRefresh(){
+  const page = document.querySelector('.page[data-key="log"]');
+  const ind = document.getElementById("ptr");
+  const THRESHOLD = 70;
+  let start = null, pull = 0;
+  const reset = () => { start = null; pull = 0; ind.style.transform = ""; ind.style.opacity = ""; ind.classList.remove("ready"); };
+  page.addEventListener("touchstart", e => {
+    if(page.scrollTop > 0 || syncInProgress || !data.strava.refreshToken) return;
+    start = {x: e.touches[0].clientX, y: e.touches[0].clientY, decided: false};
+  }, {passive: true});
+  page.addEventListener("touchmove", e => {
+    if(!start) return;
+    const dx = e.touches[0].clientX - start.x, dy = e.touches[0].clientY - start.y;
+    if(!start.decided){
+      if(Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      // Sideways means switching page, upwards means scrolling: not a pull
+      if(Math.abs(dx) > Math.abs(dy) || dy < 0){ start = null; return; }
+      start.decided = true;
+    }
+    pull = Math.max(0, Math.min(dy * 0.5, THRESHOLD + 20));
+    ind.style.transform = `translateY(${pull}px) rotate(${pull * 4}deg)`;
+    ind.style.opacity = Math.min(1, pull / THRESHOLD);
+    ind.classList.toggle("ready", pull >= THRESHOLD);
+  }, {passive: true});
+  page.addEventListener("touchend", () => {
+    if(start && pull >= THRESHOLD) syncStravaRuns();
+    reset();
+  });
+  page.addEventListener("touchcancel", reset);
+})();
 
 /* ---------- Data (export/import) ---------- */
 document.getElementById("exportBtn").addEventListener("click", () => {
@@ -2114,20 +2284,29 @@ renderAll();
 renderStravaStatus();
 document.getElementById("versionFooter").textContent = `Version ${APP_VERSION}`;
 
-// Sync with Strava automatically when the app is opened (at most every 15
-// minutes, so as not to overload the Strava API) – not only on manual tap.
+// Sync with Strava automatically whenever the app is opened or brought back
+// to the front. Quick syncs are a single small request, so once a minute is
+// fine; the limit just avoids repeats when switching apps back and forth.
+const AUTO_SYNC_MIN_INTERVAL = 60*1000;
 async function autoSyncStravaIfDue(){
   if(!data.strava.refreshToken) return;
   const now = Date.now();
   const last = data.strava.lastSyncAt || 0;
-  if(now - last < 15*60*1000) return;
+  if(now - last < AUTO_SYNC_MIN_INTERVAL) return;
   data.strava.lastSyncAt = now;
   saveData();
   await syncStravaRuns();
 }
 document.addEventListener("visibilitychange", () => {
-  if(document.visibilityState === "visible") autoSyncStravaIfDue();
+  if(document.visibilityState === "visible"){ autoSyncStravaIfDue(); renderSyncLine(); }
 });
+// While the app stays open: keep "synced x min ago" current, and check for
+// new runs every 5 minutes.
+setInterval(() => {
+  if(document.visibilityState !== "visible") return;
+  renderSyncLine();
+  if(Date.now() - (data.strava.lastSyncAt || 0) >= 5*60*1000) autoSyncStravaIfDue();
+}, 30*1000);
 
 // Remove the cache-bust parameter left by "Clear cache & reload", so the
 // address bar doesn't keep showing ?v=... afterwards.
