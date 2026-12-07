@@ -1,25 +1,25 @@
 /**
- * Cloudflare Worker: Strava OAuth + activity proxy for Løbeøkonomi-appen.
+ * Cloudflare Worker: Strava OAuth + activity proxy for the Running Economy app.
  *
- * Formålet med denne worker er at holde Stravas Client Secret hemmelig.
- * Løbeøkonomi-appen er en statisk side i et offentligt GitHub-repo, så den
- * kan ALDRIG have adgang til Client Secret direkte — kun denne worker (som
- * kører isoleret hos Cloudflare og har hemmeligheden gemt som en krypteret
- * variabel) må foretage selve token-udvekslingen med Strava.
+ * The purpose of this worker is to keep Strava's Client Secret secret.
+ * The app is a static page in a public GitHub repo, so it can NEVER have
+ * access to the Client Secret directly. Only this worker (which runs isolated
+ * at Cloudflare with the secret stored as an encrypted variable) may perform
+ * the actual token exchange with Strava.
  *
- * ─── Opsætning ────────────────────────────────────────────────────────────
- * 1. Opret et Strava API-program på https://www.strava.com/settings/api
+ * ─── Setup ────────────────────────────────────────────────────────────────
+ * 1. Create a Strava API application at https://www.strava.com/settings/api
  *    - Authorization Callback Domain: andsteiner.github.io
- *    - Noter "Client ID" og "Client Secret"
- * 2. Opret en gratis Cloudflare-konto på https://dash.cloudflare.com/
- * 3. Workers & Pages → Create → Create Worker → giv den et navn → Deploy
- * 4. "Edit code" → slet standard-koden → indsæt HELE denne fil → Deploy
- * 5. Worker → Settings → Variables and Secrets → tilføj to secrets:
- *      STRAVA_CLIENT_ID      (fra trin 1)
- *      STRAVA_CLIENT_SECRET  (fra trin 1)
- * 6. Kopiér workerens URL (fx https://lobeokonomi-strava.<dit-navn>.workers.dev)
- *    og indsæt den som STRAVA_WORKER_URL i index.html, sammen med Client ID
- *    som STRAVA_CLIENT_ID.
+ *    - Note the "Client ID" and "Client Secret"
+ * 2. Create a free Cloudflare account at https://dash.cloudflare.com/
+ * 3. Workers & Pages → Create → Create Worker → give it a name → Deploy
+ * 4. "Edit code" → delete the default code → paste ALL of this file → Deploy
+ * 5. Worker → Settings → Variables and Secrets → add two secrets:
+ *      STRAVA_CLIENT_ID      (from step 1)
+ *      STRAVA_CLIENT_SECRET  (from step 1)
+ * 6. Copy the worker's URL (e.g. https://running-economy.<your-name>.workers.dev)
+ *    and paste it as STRAVA_WORKER_URL in index.html, together with the
+ *    Client ID as STRAVA_CLIENT_ID.
  * ───────────────────────────────────────────────────────────────────────────
  */
 
@@ -42,7 +42,7 @@ function jsonResponse(data, status = 200) {
 
 async function handleExchange(request, env) {
   const { code } = await request.json();
-  if (!code) return jsonResponse({ message: "code mangler" }, 400);
+  if (!code) return jsonResponse({ message: "missing code" }, 400);
 
   const res = await fetch("https://www.strava.com/oauth/token", {
     method: "POST",
@@ -60,7 +60,7 @@ async function handleExchange(request, env) {
 
 async function handleRefresh(request, env) {
   const { refresh_token } = await request.json();
-  if (!refresh_token) return jsonResponse({ message: "refresh_token mangler" }, 400);
+  if (!refresh_token) return jsonResponse({ message: "missing refresh_token" }, 400);
 
   const res = await fetch("https://www.strava.com/oauth/token", {
     method: "POST",
@@ -76,11 +76,11 @@ async function handleRefresh(request, env) {
   return jsonResponse(data, res.status);
 }
 
-// Ren proxy: klienten sender sit eget access token med, workeren videresender
-// blot kaldet til Strava (så browserens CORS-begrænsning undgås).
+// Plain proxy: the client sends its own access token, and the worker simply
+// forwards the call to Strava (avoiding the browser's CORS restriction).
 async function handleActivities(request) {
   const auth = request.headers.get("Authorization");
-  if (!auth) return jsonResponse({ message: "Authorization header mangler" }, 401);
+  if (!auth) return jsonResponse({ message: "missing Authorization header" }, 401);
 
   const url = new URL(request.url);
   const stravaUrl = new URL("https://www.strava.com/api/v3/athlete/activities");

@@ -1,4 +1,4 @@
-const CACHE_NAME = "running-economy-cache-v4";
+const CACHE_NAME = "running-economy-cache-v5";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -26,10 +26,10 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
-// Network-first: altid hent den nyeste version når der er forbindelse, og
-// opdatér cachen undervejs. Falder kun tilbage til cachen, hvis der ikke er
-// netværk (offline). Det er vigtigere at få opdateringer med det samme, end
-// at spare nogle få hundrede ms på et cache-hit.
+// Network-first: always fetch the latest version when online, updating the
+// cache along the way. Only falls back to the cache when there is no network
+// (offline). Getting updates straight away matters more than saving a few
+// hundred ms on a cache hit.
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   event.respondWith(
@@ -45,8 +45,8 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
-// Lad siden bede denne (nye, ventende) service worker om at overtage med det
-// samme, i stedet for at vente på at alle gamle faner lukkes.
+// Let the page ask this (new, waiting) service worker to take over straight
+// away, instead of waiting for all old tabs to close.
 self.addEventListener("message", (event) => {
   if (event.data === "skipWaiting") self.skipWaiting();
 });

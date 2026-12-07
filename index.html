@@ -1,270 +1,404 @@
 <!DOCTYPE html>
-<html lang="da">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Løbeøkonomi</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Running Economy</title>
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#0b1220" id="themeColorMeta">
+<meta name="theme-color" content="#0a111d" id="themeColorMeta">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Løbeøkonomi">
+<meta name="apple-mobile-web-app-title" content="Running Economy">
 <link rel="icon" href="icons/logo.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <style>
-  :root{
-    --accent:#0ea5e9;
-    --accent-2:#15803d;
-    --danger:#dc2626;
-    --chart-line:#0284c7;
-  }
+  /* ---------- Design tokens ---------- */
   :root, [data-theme="dark"]{
-    --bg:#0b1220;
-    --card:#131b2b;
-    --card-2:#1b2740;
-    --text:#eef2f7;
-    --muted:#8b98ab;
-    --border:#253552;
+    --bg:#0a111d;
+    --surface:#111a2a;
+    --surface-2:#18233a;
+    --surface-3:#212e48;
+    --border:rgba(148,163,184,.12);
+    --border-strong:rgba(148,163,184,.22);
+    --text:#e8eef6;
+    --muted:#8a97ab;
+    --accent:#22c3e6;
+    --accent-2:#34d399;
+    --on-accent:#04212b;
+    --danger:#f87171;
+    --chart-line:#22c3e6;
+    --overlay:rgba(2,6,14,.6);
+    --shadow:0 12px 32px rgba(0,0,0,.35);
+    --nav-bg:rgba(10,17,29,.82);
   }
   [data-theme="light"]{
-    --bg:#f2f5f9;
-    --card:#ffffff;
-    --card-2:#eef1f6;
-    --text:#111827;
-    --muted:#5b6472;
-    --border:#dbe2ea;
+    --bg:#f4f7fb;
+    --surface:#ffffff;
+    --surface-2:#eef2f7;
+    --surface-3:#e2e8f0;
+    --border:rgba(15,23,42,.08);
+    --border-strong:rgba(15,23,42,.16);
+    --text:#0f172a;
+    --muted:#64748b;
+    --accent:#0891b2;
+    --accent-2:#059669;
+    --on-accent:#ffffff;
+    --danger:#dc2626;
+    --chart-line:#0891b2;
+    --overlay:rgba(15,23,42,.35);
+    --shadow:0 12px 32px rgba(15,23,42,.12);
+    --nav-bg:rgba(244,247,251,.86);
   }
-  *{box-sizing:border-box;}
+  :root{
+    --radius:20px;
+    --radius-sm:12px;
+    --gap:14px;
+    --nav-h:64px;
+    --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  }
+
+  /* ---------- Base ---------- */
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
   html,body{height:100%;}
   body{
     margin:0;
-    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+    font-family:var(--font);
+    font-size:15px;
+    line-height:1.45;
     background:var(--bg);
     color:var(--text);
     display:flex;
     flex-direction:column;
     height:100vh;
-    height:100dvh; /* følger den faktiske synlige højde på mobil, selv når adresselinjen skjules/vises */
+    height:100dvh; /* follows the real visible height on mobile as the address bar shows/hides */
     overflow:hidden;
+    -webkit-font-smoothing:antialiased;
   }
-  .wrap{max-width:900px;margin:0 auto;}
+  .num{font-variant-numeric:tabular-nums;}
+  .wrap{max-width:720px;margin:0 auto;}
+  svg.icon{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block;}
+  button{font-family:inherit;}
+  button:focus-visible, input:focus-visible, select:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
 
+  /* ---------- Header ---------- */
   .topbar{
     flex:0 0 auto;
     background:var(--bg);
-    border-bottom:1px solid var(--border);
-    padding:10px 16px;
+    padding:calc(8px + env(safe-area-inset-top)) 16px 8px;
   }
-  .topbar-inner{display:flex;align-items:center;gap:10px;}
-  .topbar-icon{width:26px;height:26px;border-radius:7px;display:block;}
-  .topbar-title{font-weight:700;font-size:1.05rem;}
+  .topbar-inner{display:flex;align-items:center;gap:10px;max-width:720px;margin:0 auto;}
+  .topbar-icon{width:30px;height:30px;border-radius:9px;display:block;}
+  .topbar-title{font-weight:700;font-size:1.06rem;letter-spacing:-.01em;}
+  .icon-btn{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:40px;height:40px;border-radius:12px;
+    background:none;border:none;color:var(--muted);cursor:pointer;padding:0;
+  }
+  .icon-btn:hover{color:var(--text);background:var(--surface-2);}
+  .icon-btn svg.icon{width:20px;height:20px;}
+  .topbar .icon-btn{margin-left:auto;background:var(--surface);color:var(--text);}
 
+  /* ---------- Pages ---------- */
   .pager{
     flex:1 1 auto;
     min-height:0;
     display:flex;
     overflow-x:auto;
     scroll-snap-type:x mandatory;
-    scroll-behavior:smooth;
     -webkit-overflow-scrolling:touch;
+    scrollbar-width:none;
   }
+  .pager::-webkit-scrollbar{display:none;}
   .page{
     flex:0 0 100%;
     min-width:100%;
     scroll-snap-align:start;
+    scroll-snap-stop:always;
     overflow-y:auto;
-    /* Ekstra bundplads så indhold aldrig gemmer sig bag den fast
-       positionerede bundbjælke. */
-    padding:16px 16px calc(84px + env(safe-area-inset-bottom));
+    overscroll-behavior-y:contain;
+    /* Extra bottom space so content never hides behind the fixed bottom bar. */
+    padding:8px 16px calc(var(--nav-h) + 24px + env(safe-area-inset-bottom));
   }
 
+  /* ---------- Bottom navigation ---------- */
   .bottombar{
-    /* Fast positioneret direkte til viewportet - uafhængig af body's
-       flex-layout og af om 100dvh-højden beregnes korrekt i et givent
-       øjeblik. Den kan simpelthen ikke forsvinde som følge af et layout-
-       problem andre steder på siden. */
+    /* Fixed directly to the viewport so it can never disappear because of a
+       layout problem elsewhere on the page. */
     position:fixed;
     left:0; right:0; bottom:0;
     z-index:100;
-    display:flex;
-    background:var(--card);
+    display:flex;justify-content:center;
+    background:var(--nav-bg);
+    -webkit-backdrop-filter:saturate(1.6) blur(18px);
+    backdrop-filter:saturate(1.6) blur(18px);
     border-top:1px solid var(--border);
     padding-bottom:env(safe-area-inset-bottom);
   }
+  .bottombar-inner{display:flex;width:100%;max-width:520px;}
   .bottombar-btn{
-    flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;
+    flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+    height:var(--nav-h);
     background:none;border:none;color:var(--muted);cursor:pointer;
-    padding:8px 4px 10px;font-size:.68rem;font-family:inherit;
+    font-size:.7rem;font-weight:600;letter-spacing:.01em;
   }
-  .bottombar-btn .bb-icon{font-size:1.35rem;line-height:1;}
-  .bottombar-btn.active{color:var(--accent);}
-
-  .card-settings-btn{
-    margin-left:auto;background:none;border:none;color:var(--muted);
-    font-size:1rem;cursor:pointer;padding:2px 6px;border-radius:6px;line-height:1;
-  }
-  .card-settings-btn:hover{color:var(--accent);}
-  .modal-overlay{
-    position:fixed;inset:0;background:rgba(0,0,0,.55);
+  .bottombar-btn .bb-icon{
     display:flex;align-items:center;justify-content:center;
-    z-index:100;padding:20px;
+    width:56px;height:30px;border-radius:999px;
+    transition:background-color .2s ease,color .2s ease;
   }
-  .modal-box{
-    background:var(--card);border:1px solid var(--border);border-radius:14px;
-    padding:20px;max-width:420px;width:100%;position:relative;
-    max-height:80vh;overflow-y:auto;
-  }
-  .modal-close{
-    position:absolute;top:10px;right:10px;background:none;border:none;
-    color:var(--muted);font-size:1.1rem;cursor:pointer;padding:6px 10px;border-radius:6px;
-  }
-  .modal-close:hover{color:var(--danger);}
+  .bottombar-btn.active{color:var(--text);}
+  .bottombar-btn.active .bb-icon{background:color-mix(in srgb, var(--accent) 18%, transparent);color:var(--accent);}
 
+  /* ---------- Cards ---------- */
   .card{
-    background:var(--card);
+    background:var(--surface);
     border:1px solid var(--border);
-    border-radius:14px;
-    padding:20px;
-    margin-bottom:20px;
+    border-radius:var(--radius);
+    padding:18px;
+    margin-bottom:var(--gap);
   }
-  .card h2{
-    margin:0 0 4px;font-size:1.05rem;
-    display:flex;align-items:center;gap:8px;
-  }
-  .card .sub{color:var(--muted);font-size:.82rem;margin:0 0 16px;}
-  table{width:100%;border-collapse:collapse;font-size:.8rem;}
-  th,td{padding:6px 3px;text-align:left;white-space:nowrap;}
-  th{color:var(--muted);font-weight:600;font-size:.68rem;text-transform:uppercase;letter-spacing:.02em;border-bottom:1px solid var(--border);}
+  .card-head{display:flex;align-items:flex-start;gap:8px;margin-bottom:14px;}
+  .card-head .titles{flex:1;min-width:0;}
+  .card h2, .sheet h2{margin:0;font-size:1.02rem;font-weight:650;letter-spacing:-.01em;}
+  .sub{color:var(--muted);font-size:.84rem;margin:3px 0 0;}
+  .card-head .icon-btn{margin:-8px -8px 0 0;}
+
+  /* ---------- Table ---------- */
+  .table-scroll{overflow-x:auto;margin:0 -4px;}
+  table{width:100%;border-collapse:collapse;font-size:.85rem;font-variant-numeric:tabular-nums;}
+  th,td{padding:9px 4px;text-align:left;white-space:nowrap;}
+  th{color:var(--muted);font-weight:600;font-size:.7rem;text-transform:uppercase;letter-spacing:.04em;border-bottom:1px solid var(--border);}
   tbody tr{border-bottom:1px solid var(--border);}
   tbody tr:last-child{border-bottom:none;}
-  tbody tr.today-row{background:color-mix(in srgb, var(--accent) 10%, transparent);}
+  tbody tr.today-row td{background:color-mix(in srgb, var(--accent) 8%, transparent);}
+
+  /* ---------- Form controls ---------- */
   input[type=text], input[type=date], select{
-    background:var(--card-2);
+    background:var(--surface-2);
     border:1px solid var(--border);
     color:var(--text);
-    border-radius:8px;
-    padding:7px 8px;
-    font-size:.85rem;
+    border-radius:var(--radius-sm);
+    padding:0 12px;
+    height:46px;
+    font-size:16px; /* 16px stops iOS from zooming in on focus */
+    font-family:inherit;
     width:100%;
+    -webkit-appearance:none;appearance:none;
   }
-  input:focus, select:focus{outline:2px solid var(--accent);outline-offset:1px;}
-  .empty-state{color:var(--muted);font-size:.85rem;padding:14px 0;text-align:center;}
-  .page-order-list{display:flex;flex-direction:column;gap:8px;}
-  .page-order-item{
-    display:flex;align-items:center;gap:10px;
-    background:var(--card-2);border:1px solid var(--border);border-radius:8px;
-    padding:6px 8px;font-size:.85rem;
-    user-select:none;
+  input::placeholder{color:var(--muted);opacity:.45;}
+  input:focus, select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);}
+  .field label{display:block;font-size:.78rem;font-weight:600;color:var(--muted);margin-bottom:6px;}
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+  .grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;}
+  @media(max-width:560px){.grid-3{grid-template-columns:1fr;}}
+
+  /* ---------- Buttons ---------- */
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    min-height:44px;
+    background:var(--accent);
+    color:var(--on-accent);border:1px solid transparent;border-radius:var(--radius-sm);
+    padding:0 18px;font-size:.9rem;font-weight:650;cursor:pointer;
+    transition:filter .15s ease, background-color .15s ease;
   }
-  .page-order-item.dragging{
-    opacity:.55;box-shadow:0 6px 16px rgba(0,0,0,.3);position:relative;z-index:5;
+  .btn:hover{filter:brightness(1.07);}
+  .btn:active{filter:brightness(.95);}
+  .btn.secondary{background:var(--surface-2);color:var(--text);border-color:var(--border);}
+  .btn.danger{background:none;color:var(--danger);border-color:color-mix(in srgb, var(--danger) 35%, transparent);}
+  .btn.small{min-height:38px;padding:0 14px;font-size:.84rem;}
+  .btn.block{width:100%;}
+  .actions-row{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;}
+
+  .segmented{display:flex;gap:4px;padding:4px;background:var(--surface-2);border-radius:var(--radius-sm);border:1px solid var(--border);}
+  .segmented button{
+    flex:1;min-height:38px;border:none;background:none;color:var(--muted);
+    border-radius:9px;font-size:.88rem;font-weight:600;cursor:pointer;
   }
-  .page-order-item .drag-handle{
-    cursor:grab;touch-action:none;color:var(--muted);font-size:1.2rem;line-height:1;
-    padding:8px 10px;flex-shrink:0;
-  }
-  .page-order-item .drag-handle:active{cursor:grabbing;}
-  .page-order-item .page-order-label{flex:1;}
-  .pill{
-    display:inline-block;padding:2px 6px;border-radius:999px;font-size:.72rem;font-weight:600;
-  }
+  .segmented button.active{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.18);}
+  [data-theme="dark"] .segmented button.active{background:var(--surface-3);}
+
+  /* ---------- Pills, stats, misc ---------- */
+  .pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.74rem;font-weight:650;}
   .pill.ok{background:color-mix(in srgb, var(--accent-2) 18%, transparent);color:var(--accent-2);}
   .pill.bad{background:color-mix(in srgb, var(--danger) 18%, transparent);color:var(--danger);}
-  .pill.neutral{background:color-mix(in srgb, var(--muted) 18%, transparent);color:var(--muted);}
-  .icon-btn{
-    background:none;border:none;color:var(--muted);cursor:pointer;font-size:1rem;padding:2px 6px;border-radius:6px;
-  }
-  .icon-btn:hover{color:var(--danger);background:color-mix(in srgb, var(--danger) 10%, transparent);}
-  .btn{
-    background:var(--accent);
-    color:#fff;border:none;border-radius:9px;
-    padding:10px 16px;font-size:.88rem;font-weight:600;cursor:pointer;
-  }
-  .btn:hover{filter:brightness(1.08);}
-  .btn.secondary{background:var(--card-2);color:var(--text);border:1px solid var(--border);}
-  .btn.small{padding:6px 12px;font-size:.8rem;}
-  .actions-row{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;}
-  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
-  .grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;}
-  .field label{display:block;font-size:.78rem;color:var(--muted);margin-bottom:5px;}
-  @media(max-width:560px){.grid-2,.grid-3{grid-template-columns:1fr;}}
+  .pill.neutral{background:color-mix(in srgb, var(--muted) 16%, transparent);color:var(--muted);}
+  .empty-state{color:var(--muted);font-size:.88rem;padding:18px 8px;text-align:center;white-space:normal;}
+  .hint{font-size:.8rem;color:var(--muted);margin:10px 0 0;}
+  .hint:empty{display:none;}
 
-  .week-nav{display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap;}
-  .week-range-label{font-weight:600;color:var(--accent);font-size:.9rem;min-width:170px;text-align:center;}
+  .stat-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;}
+  .stat-row.three{grid-template-columns:repeat(3,1fr);}
+  .stat{background:var(--surface-2);border-radius:var(--radius-sm);padding:12px 14px;min-width:0;}
+  .stat .label{font-size:.7rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .stat .value{font-size:1.2rem;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums;letter-spacing:-.01em;white-space:nowrap;}
+  .stat-row.three .stat .value{font-size:1.05rem;}
 
-  .trips-list{display:flex;flex-direction:column;gap:8px;margin-bottom:14px;}
-  .trip-row{display:flex;gap:8px;align-items:center;}
-  .trip-row .trip-label{width:64px;color:var(--muted);font-size:.82rem;flex-shrink:0;}
-  .trip-row .trip-value{
-    flex:1;background:var(--card-2);border:1px solid var(--border);border-radius:8px;
-    padding:7px 10px;font-size:.85rem;
-  }
+  .week-nav{display:flex;align-items:center;gap:6px;margin-bottom:14px;}
+  .week-range-label{flex:1;font-weight:650;font-size:.92rem;text-align:center;font-variant-numeric:tabular-nums;}
+  .week-nav .icon-btn{background:var(--surface-2);}
+
+  .trips-list{display:flex;flex-direction:column;gap:6px;margin-bottom:4px;}
+  .trip-row{display:flex;gap:12px;align-items:center;background:var(--surface-2);border-radius:var(--radius-sm);padding:10px 12px;}
+  .trip-row .trip-label{width:52px;color:var(--muted);font-size:.84rem;font-weight:600;flex-shrink:0;font-variant-numeric:tabular-nums;}
+  .trip-row .trip-value{flex:1;font-size:.9rem;font-variant-numeric:tabular-nums;}
+
   .progress-wrap{margin-top:16px;}
-  .progress-bar{height:14px;border-radius:999px;background:var(--card-2);overflow:hidden;border:1px solid var(--border);}
-  .progress-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent-2));transition:width .25s ease;}
-  .progress-labels{display:flex;justify-content:space-between;font-size:.8rem;color:var(--muted);margin-top:6px;}
-  .stat-row{display:flex;gap:20px;margin-top:10px;flex-wrap:wrap;}
-  .stat{background:var(--card-2);border:1px solid var(--border);border-radius:10px;padding:10px 16px;min-width:110px;}
-  .stat .label{font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;}
-  .stat .value{font-size:1.25rem;font-weight:700;margin-top:2px;}
-  .hint{font-size:.75rem;color:var(--muted);margin-top:10px;}
-  .conv-pair{display:flex;align-items:center;gap:12px;}
-  .conv-pair .field{flex:1;}
-  .conv-pair .eq{color:var(--muted);font-size:1.1rem;margin-top:18px;}
-  footer{text-align:center;color:var(--muted);font-size:.75rem;margin-top:10px;}
+  .progress-bar{height:10px;border-radius:999px;background:var(--surface-2);overflow:hidden;}
+  .progress-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--accent),var(--accent-2));transition:width .35s ease;}
+  .progress-labels{display:flex;justify-content:space-between;font-size:.8rem;color:var(--muted);margin-top:6px;font-variant-numeric:tabular-nums;}
 
-  .toggle-group{display:flex;gap:8px;}
-  .toggle-btn{
-    flex:1;background:var(--card-2);border:1px solid var(--border);color:var(--text);
-    border-radius:9px;padding:10px 14px;font-size:.85rem;font-weight:600;cursor:pointer;
-  }
-  .toggle-btn.active{background:var(--accent);color:#fff;border-color:var(--accent);}
+  .conv-pair{display:flex;align-items:flex-end;gap:10px;}
+  .conv-pair .field{flex:1;min-width:0;}
+  .conv-pair .eq{color:var(--muted);font-size:1.1rem;height:46px;display:flex;align-items:center;}
 
+  /* ---------- Charts ---------- */
   .chart-svg{width:100%;height:auto;display:block;overflow:hidden;}
   .chart-bar, .chart-dot{cursor:pointer;}
   .chart-bar:hover, .chart-dot:hover{opacity:.8;}
-  .chart-legend{display:flex;gap:16px;margin-top:10px;font-size:.75rem;color:var(--muted);flex-wrap:wrap;}
-  .chart-legend .legend-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;}
+  .chart-legend{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:.75rem;color:var(--muted);flex-wrap:wrap;}
   .chart-legend .legend-gradient{
     display:inline-block;width:110px;height:8px;border-radius:4px;
     background:linear-gradient(90deg, rgb(94,166,117) 0%, rgb(21,128,61) 10%, rgb(217,119,6) 55%, rgb(220,38,38) 100%);
   }
   .chart-tooltip{
-    position:absolute;display:none;pointer-events:none;z-index:50;
-    background:var(--card);border:1px solid var(--border);color:var(--text);
-    padding:4px 9px;border-radius:6px;font-size:.75rem;white-space:nowrap;
-    box-shadow:0 4px 12px rgba(0,0,0,.25);
+    position:absolute;display:none;pointer-events:none;z-index:300;
+    background:var(--surface-3);color:var(--text);
+    padding:5px 10px;border-radius:8px;font-size:.78rem;font-weight:600;white-space:nowrap;
+    box-shadow:var(--shadow);font-variant-numeric:tabular-nums;
   }
+
+  /* ---------- Bottom sheets (settings and pop-ups) ---------- */
+  .sheet-overlay{
+    position:fixed;inset:0;z-index:200;
+    background:var(--overlay);
+    display:flex;align-items:flex-end;justify-content:center;
+    opacity:0;visibility:hidden;
+    transition:opacity .22s ease, visibility 0s linear .22s;
+  }
+  .sheet-overlay.open{opacity:1;visibility:visible;transition:opacity .22s ease;}
+  .sheet{
+    width:100%;max-width:560px;
+    max-height:88vh;max-height:88dvh;
+    overflow-y:auto;overscroll-behavior:contain;
+    background:var(--bg);
+    border-radius:24px 24px 0 0;
+    padding:8px 16px calc(20px + env(safe-area-inset-bottom));
+    transform:translateY(100%);
+    transition:transform .28s cubic-bezier(.2,.8,.2,1);
+    box-shadow:var(--shadow);
+  }
+  .sheet-overlay.open .sheet{transform:none;}
+  .sheet-grabber{width:38px;height:5px;border-radius:3px;background:var(--border-strong);margin:2px auto 10px;}
+  .sheet-head{display:flex;align-items:center;gap:8px;margin-bottom:14px;position:sticky;top:-8px;background:var(--bg);padding:6px 0;z-index:1;}
+  .sheet-head h2{flex:1;font-size:1.15rem;}
+  .sheet-head .icon-btn{background:var(--surface);}
+  .sheet .card{margin-bottom:12px;}
+  @media(min-width:640px){
+    .sheet-overlay{align-items:center;padding:24px;}
+    .sheet{border-radius:24px;transform:translateY(24px) scale(.98);}
+    .sheet-grabber{display:none;}
+  }
+  @media(prefers-reduced-motion:reduce){
+    .sheet, .sheet-overlay, .progress-fill{transition:none;}
+  }
+
+  .group-label{font-size:.72rem;font-weight:650;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:18px 4px 8px;}
+  .group-label:first-of-type{margin-top:4px;}
+
+  .page-order-list{display:flex;flex-direction:column;gap:6px;}
+  .page-order-item{
+    display:flex;align-items:center;gap:6px;
+    background:var(--surface-2);border-radius:var(--radius-sm);
+    padding:2px 12px 2px 2px;font-size:.92rem;font-weight:600;
+    user-select:none;
+  }
+  .page-order-item.dragging{opacity:.6;box-shadow:var(--shadow);position:relative;z-index:5;}
+  .page-order-item .drag-handle{
+    cursor:grab;touch-action:none;color:var(--muted);
+    width:44px;height:44px;display:flex;align-items:center;justify-content:center;flex-shrink:0;
+  }
+  .page-order-item .drag-handle:active{cursor:grabbing;}
+  .page-order-item .page-order-label{flex:1;}
+
+  .app-footer{text-align:center;color:var(--muted);font-size:.76rem;margin:18px 0 4px;}
+  .app-footer p{margin:2px 0;}
 </style>
 </head>
 <body data-theme="dark">
 
-<div class="topbar">
+<!-- Inline line icons, referenced with <use href="#i-..."> -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-log" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="16" rx="3"/><path d="M3.5 9.5h17M8 2.5v4M16 2.5v4M7.5 13.5h3M7.5 16.5h6"/></symbol>
+  <symbol id="i-charts" viewBox="0 0 24 24"><path d="M4 20h16M6.5 16v-4M11 16V7M15.5 16v-6M20 16V4.5" transform="translate(-.5 0)"/></symbol>
+  <symbol id="i-tools" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M9.5 2.5h5M12 2.5V6M18.5 6.5l1.5-1.5"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M18 7h2M4 17h3M12 17h8"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="9.5" cy="17" r="2.5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M14.5 18l-6-6 6-6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M9.5 18l6-6-6-6"/></symbol>
+  <symbol id="i-grip" viewBox="0 0 24 24"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3"/></symbol>
+</svg>
+
+<header class="topbar">
   <div class="topbar-inner">
     <img src="icons/logo.svg" alt="" class="topbar-icon">
-    <span class="topbar-title">Løbeøkonomi</span>
+    <span class="topbar-title">Running Economy</span>
+    <button class="icon-btn" id="openSettingsBtn" aria-label="Settings" title="Settings"><svg class="icon"><use href="#i-settings"/></svg></button>
   </div>
-</div>
+</header>
 
-<div class="pager" id="pager">
+<main class="pager" id="pager">
 
-  <!-- ================= SIDE 1: LOG ================= -->
-  <section class="page" data-page="0" data-key="log">
+  <!-- ================= LOG ================= -->
+  <section class="page" data-page="0" data-key="log" aria-label="Log">
     <div class="wrap">
       <div class="card">
-        <h2>📅 <span data-i18n="log_heading"></span><button class="card-settings-btn" id="openLogSettingsBtn" title="⚙️">⚙️</button></h2>
-        <p class="sub" data-i18n="log_sub"></p>
-        <div style="overflow-x:auto;">
+        <div class="card-head">
+          <div class="titles">
+            <h2>This week's runs</h2>
+            <p class="sub">Your runs for the week, fetched from Strava.</p>
+          </div>
+        </div>
+        <div class="week-nav">
+          <button class="icon-btn" id="prevWeekBtn" aria-label="Previous week"><svg class="icon"><use href="#i-left"/></svg></button>
+          <span id="weekRangeLabel" class="week-range-label"></span>
+          <button class="icon-btn" id="nextWeekBtn" aria-label="Next week"><svg class="icon"><use href="#i-right"/></svg></button>
+          <button class="btn secondary small" id="todayWeekBtn">Today</button>
+        </div>
+        <div class="trips-list" id="tripsList"></div>
+        <div class="progress-wrap">
+          <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+          <div class="progress-labels">
+            <span id="progressPct">0%</span>
+            <span id="progressText">0 / 0 km</span>
+          </div>
+        </div>
+        <p class="hint" id="goalNote"></p>
+        <div class="stat-row three">
+          <div class="stat"><div class="label">Done</div><div class="value" id="totalDone">0 km</div></div>
+          <div class="stat"><div class="label">Remaining</div><div class="value" id="totalLeft">0 km</div></div>
+          <div class="stat"><div class="label">Time</div><div class="value" id="totalTime">–</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="titles">
+            <h2>Weekly log</h2>
+            <p class="sub">Weekly totals from your Strava runs. Increase and the 10% limit are based on the week before.</p>
+          </div>
+          <button class="icon-btn" id="openLogSettingsBtn" aria-label="Log settings" title="Log settings"><svg class="icon"><use href="#i-settings"/></svg></button>
+        </div>
+        <div class="table-scroll">
           <table id="logTable">
             <thead>
               <tr>
-                <th data-i18n="log_col_week"></th>
-                <th data-i18n="log_col_period"></th>
-                <th data-i18n="log_col_actual"></th>
-                <th data-i18n="log_col_increase"></th>
-                <th data-i18n="log_col_allowed"></th>
+                <th>Week</th>
+                <th>Period</th>
+                <th>Km</th>
+                <th>Increase</th>
+                <th>Allowed</th>
               </tr>
             </thead>
             <tbody id="logBody"></tbody>
@@ -273,259 +407,267 @@
       </div>
 
       <div class="card">
-        <h2>📊 <span data-i18n="overview_heading"></span></h2>
-        <p class="sub" data-i18n="overview_sub"></p>
-        <div class="stat-row">
-          <div class="stat"><div class="label" data-i18n="stat_weeks"></div><div class="value" id="statWeeks">0</div></div>
-          <div class="stat"><div class="label" data-i18n="stat_totalkm"></div><div class="value" id="statTotalKm">0 km</div></div>
-          <div class="stat"><div class="label" data-i18n="stat_longest_week"></div><div class="value" id="statLongest">0 km</div></div>
-          <div class="stat"><div class="label" data-i18n="stat_longest_trip"></div><div class="value" id="statLongestTrip">0 km</div></div>
-          <div class="stat"><div class="label" data-i18n="stat_avg_increase"></div><div class="value" id="statAvgIncrease">–</div></div>
-        </div>
-      </div>
-
-      <div class="card">
-        <h2>👟 <span data-i18n="trips_heading"></span></h2>
-        <p class="sub" data-i18n="trips_sub"></p>
-        <div class="week-nav">
-          <button class="btn secondary small" id="prevWeekBtn">←</button>
-          <span id="weekRangeLabel" class="week-range-label"></span>
-          <button class="btn secondary small" id="nextWeekBtn">→</button>
-          <button class="btn secondary small" id="todayWeekBtn" style="margin-left:auto;" data-i18n="week_nav_today"></button>
-        </div>
-        <div class="trips-list" id="tripsList"></div>
-        <p class="hint" id="goalNote"></p>
-        <div class="progress-wrap">
-          <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
-          <div class="progress-labels">
-            <span id="progressPct">0%</span>
-            <span id="progressText">0 / 0 km</span>
+        <div class="card-head">
+          <div class="titles">
+            <h2>Overview</h2>
+            <p class="sub">Totals across all weeks in the log.</p>
           </div>
         </div>
         <div class="stat-row">
-          <div class="stat"><div class="label" data-i18n="stat_total_done"></div><div class="value" id="totalDone">0 km</div></div>
-          <div class="stat"><div class="label" data-i18n="stat_total_left"></div><div class="value" id="totalLeft">0 km</div></div>
-          <div class="stat"><div class="label" data-i18n="stat_total_time"></div><div class="value" id="totalTime">–</div></div>
+          <div class="stat"><div class="label">Weeks logged</div><div class="value" id="statWeeks">0</div></div>
+          <div class="stat"><div class="label">Total distance</div><div class="value" id="statTotalKm">0 km</div></div>
+          <div class="stat"><div class="label">Longest week</div><div class="value" id="statLongest">0 km</div></div>
+          <div class="stat"><div class="label">Longest run</div><div class="value" id="statLongestTrip">0 km</div></div>
+          <div class="stat"><div class="label">Avg. increase</div><div class="value" id="statAvgIncrease">–</div></div>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- ================= SIDE 2: VÆRKTØJER ================= -->
-  <section class="page" data-page="1" data-key="tools">
+  <!-- ================= CHARTS ================= -->
+  <section class="page" data-page="1" data-key="charts" aria-label="Charts">
     <div class="wrap">
       <div class="card">
-        <h2>⏱️ <span data-i18n="pace_heading"></span></h2>
-        <p class="sub" data-i18n="pace_sub"></p>
-        <div class="grid-3">
-          <div class="field">
-            <label for="paceInput" data-i18n="pace_label"></label>
-            <input type="text" id="paceInput" data-i18n-placeholder="pace_placeholder">
+        <div class="card-head">
+          <div class="titles">
+            <h2>Distance per week</h2>
+            <p class="sub">Bar colour shows whether the increase stayed within the 10% rule.</p>
           </div>
-          <div class="field">
-            <label for="timeInput" data-i18n="time_label"></label>
-            <input type="text" id="timeInput" data-i18n-placeholder="time_placeholder">
-          </div>
-          <div class="field">
-            <label for="distInput" data-i18n="dist_label"></label>
-            <input type="text" id="distInput" data-i18n-placeholder="dist_placeholder">
-          </div>
+          <button class="icon-btn" id="openChartSettingsBtn" aria-label="Chart settings" title="Chart settings"><svg class="icon"><use href="#i-settings"/></svg></button>
         </div>
-        <div class="actions-row">
-          <button class="btn small" id="calcDist" data-i18n="btn_calc_dist"></button>
-          <button class="btn small" id="calcTime" data-i18n="btn_calc_time"></button>
-          <button class="btn small" id="calcPace" data-i18n="btn_calc_pace"></button>
-          <button class="btn secondary small" id="clearPace" data-i18n="btn_clear"></button>
-        </div>
-        <p class="hint" id="paceError"></p>
-      </div>
-
-      <div class="card">
-        <h2>🔄 <span data-i18n="convert_heading"></span></h2>
-        <p class="sub" data-i18n="convert_sub"></p>
-        <div class="conv-pair" style="margin-bottom:16px;">
-          <div class="field">
-            <label for="kmField" data-i18n="km_label"></label>
-            <input type="text" id="kmField" data-i18n-placeholder="km_placeholder">
-          </div>
-          <div class="eq">=</div>
-          <div class="field">
-            <label for="milesField" data-i18n="miles_label"></label>
-            <input type="text" id="milesField" data-i18n-placeholder="miles_placeholder">
-          </div>
-        </div>
-        <div class="conv-pair">
-          <div class="field">
-            <label for="paceKmField" data-i18n="pace_km_label"></label>
-            <input type="text" id="paceKmField" data-i18n-placeholder="pace_km_placeholder">
-          </div>
-          <div class="eq">=</div>
-          <div class="field">
-            <label for="paceMileField" data-i18n="pace_mile_label"></label>
-            <input type="text" id="paceMileField" data-i18n-placeholder="pace_mile_placeholder">
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ================= SIDE 3: INDSTILLINGER ================= -->
-  <section class="page" data-page="2" data-key="settings">
-    <div class="wrap">
-      <div class="card">
-        <h2>🔗 <span data-i18n="strava_heading"></span></h2>
-        <p class="sub" data-i18n="strava_sub"></p>
-        <div class="actions-row">
-          <button class="btn" id="stravaConnectBtn" data-i18n="btn_strava_connect"></button>
-          <button class="btn secondary small" id="stravaSyncBtn" style="display:none;" data-i18n="btn_strava_sync"></button>
-          <button class="btn secondary small" id="stravaDisconnectBtn" style="display:none;" data-i18n="btn_strava_disconnect"></button>
-        </div>
-        <p class="hint" id="stravaStatus"></p>
-      </div>
-
-      <div class="card">
-        <h2>💾 <span data-i18n="data_heading"></span></h2>
-        <p class="sub" data-i18n="data_sub"></p>
-        <div class="actions-row">
-          <button class="btn secondary small" id="exportBtn" data-i18n="btn_export"></button>
-          <button class="btn secondary small" id="importBtn" data-i18n="btn_import"></button>
-          <input type="file" id="importFile" accept="application/json" style="display:none;">
-        </div>
-        <p class="hint" id="importStatus"></p>
-      </div>
-
-      <div class="card">
-        <h2>🔄 <span data-i18n="update_heading"></span></h2>
-        <p class="sub" data-i18n="update_sub"></p>
-        <div class="actions-row">
-          <button class="btn secondary small" id="clearCacheBtn" data-i18n="btn_clear_cache"></button>
-        </div>
-      </div>
-
-      <div class="card">
-        <h2>🌐 <span data-i18n="lang_heading"></span></h2>
-        <p class="sub" data-i18n="lang_sub"></p>
-        <div class="toggle-group">
-          <button class="toggle-btn" id="langDaBtn">Dansk</button>
-          <button class="toggle-btn" id="langEnBtn">English</button>
-        </div>
-      </div>
-
-      <div class="card">
-        <h2>🎨 <span data-i18n="theme_heading"></span></h2>
-        <p class="sub" data-i18n="theme_sub"></p>
-        <div class="toggle-group">
-          <button class="toggle-btn" id="themeLightBtn" data-i18n="theme_light"></button>
-          <button class="toggle-btn" id="themeDarkBtn" data-i18n="theme_dark"></button>
-        </div>
-      </div>
-
-      <div class="card">
-        <h2>↕️ <span data-i18n="page_order_heading"></span></h2>
-        <p class="sub" data-i18n="page_order_sub"></p>
-        <div id="pageOrderList" class="page-order-list"></div>
-      </div>
-
-      <footer data-i18n="footer_text"></footer>
-      <footer id="versionFooter" style="margin-top:4px;"></footer>
-    </div>
-  </section>
-
-  <!-- ================= SIDE 4: GRAFER ================= -->
-  <section class="page" data-page="3" data-key="charts">
-    <div class="wrap">
-      <div class="card">
-        <h2>📈 <span data-i18n="chart_weekly_heading"></span><button class="card-settings-btn" id="openChartSettingsBtn" title="⚙️">⚙️</button></h2>
-        <p class="sub" data-i18n="chart_weekly_sub"></p>
         <div id="weeklyChart"></div>
         <div class="chart-legend">
-          <span data-i18n="chart_legend_low"></span>
+          <span>0%</span>
           <span class="legend-gradient"></span>
-          <span data-i18n="chart_legend_high"></span>
+          <span>100%+</span>
         </div>
       </div>
 
       <div class="card">
-        <h2>📉 <span data-i18n="chart_cumulative_heading"></span></h2>
-        <p class="sub" data-i18n="chart_cumulative_sub"></p>
+        <div class="card-head">
+          <div class="titles">
+            <h2>Total distance over time</h2>
+            <p class="sub">Cumulative km across all weeks.</p>
+          </div>
+        </div>
         <div id="cumulativeChart"></div>
       </div>
     </div>
   </section>
 
-</div>
+  <!-- ================= TOOLS ================= -->
+  <section class="page" data-page="2" data-key="tools" aria-label="Tools">
+    <div class="wrap">
+      <div class="card">
+        <div class="card-head">
+          <div class="titles">
+            <h2>Pace calculator</h2>
+            <p class="sub">Fill in two fields, then tap what you want to calculate.</p>
+          </div>
+        </div>
+        <div class="grid-3">
+          <div class="field">
+            <label for="paceInput">Pace (min/km)</label>
+            <input type="text" id="paceInput" placeholder="5:30" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="timeInput">Time (h:mm:ss)</label>
+            <input type="text" id="timeInput" placeholder="45:00" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="distInput">Distance (km)</label>
+            <input type="text" id="distInput" placeholder="10" inputmode="decimal" autocomplete="off">
+          </div>
+        </div>
+        <div class="actions-row">
+          <button class="btn small" id="calcPace">Pace</button>
+          <button class="btn small" id="calcTime">Time</button>
+          <button class="btn small" id="calcDist">Distance</button>
+          <button class="btn secondary small" id="clearPace" style="margin-left:auto;">Clear</button>
+        </div>
+        <p class="hint" id="paceError"></p>
+      </div>
 
-<nav class="bottombar" id="bottomBar">
-  <button class="bottombar-btn active" data-page="0" data-key="log">
-    <span class="bb-icon">📅</span><span class="bb-label" data-i18n="page_log"></span>
-  </button>
-  <button class="bottombar-btn" data-page="1" data-key="tools">
-    <span class="bb-icon">⏱️</span><span class="bb-label" data-i18n="page_tools"></span>
-  </button>
-  <button class="bottombar-btn" data-page="2" data-key="settings">
-    <span class="bb-icon">⚙️</span><span class="bb-label" data-i18n="page_settings"></span>
-  </button>
-  <button class="bottombar-btn" data-page="3" data-key="charts">
-    <span class="bb-icon">📈</span><span class="bb-label" data-i18n="page_charts"></span>
-  </button>
+      <div class="card">
+        <div class="card-head">
+          <div class="titles">
+            <h2>Unit conversion</h2>
+            <p class="sub">1 mile = 1.609344 km. Type in either field.</p>
+          </div>
+        </div>
+        <div class="conv-pair" style="margin-bottom:14px;">
+          <div class="field">
+            <label for="kmField">Kilometres</label>
+            <input type="text" id="kmField" placeholder="10" inputmode="decimal" autocomplete="off">
+          </div>
+          <div class="eq">=</div>
+          <div class="field">
+            <label for="milesField">Miles</label>
+            <input type="text" id="milesField" placeholder="6.21" inputmode="decimal" autocomplete="off">
+          </div>
+        </div>
+        <div class="conv-pair">
+          <div class="field">
+            <label for="paceKmField">Pace per km</label>
+            <input type="text" id="paceKmField" placeholder="5:00" autocomplete="off">
+          </div>
+          <div class="eq">=</div>
+          <div class="field">
+            <label for="paceMileField">Pace per mile</label>
+            <input type="text" id="paceMileField" placeholder="8:03" autocomplete="off">
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<nav class="bottombar" aria-label="Pages">
+  <div class="bottombar-inner" id="bottomBar">
+    <button class="bottombar-btn active" data-page="0" data-key="log">
+      <span class="bb-icon"><svg class="icon"><use href="#i-log"/></svg></span><span class="bb-label">Log</span>
+    </button>
+    <button class="bottombar-btn" data-page="1" data-key="charts">
+      <span class="bb-icon"><svg class="icon"><use href="#i-charts"/></svg></span><span class="bb-label">Charts</span>
+    </button>
+    <button class="bottombar-btn" data-page="2" data-key="tools">
+      <span class="bb-icon"><svg class="icon"><use href="#i-tools"/></svg></span><span class="bb-label">Tools</span>
+    </button>
+  </div>
 </nav>
 
-<div class="modal-overlay" id="logSettingsModal" style="display:none;">
-  <div class="modal-box">
-    <button class="modal-close" data-close-modal>✕</button>
-    <h2>📅 <span data-i18n="log_settings_heading"></span></h2>
-    <p class="sub" data-i18n="log_settings_sub"></p>
-    <div class="field">
-      <label for="logWeeksLimit" data-i18n="log_weeks_limit_label"></label>
-      <select id="logWeeksLimit">
-        <option value="4">4</option>
-        <option value="8">8</option>
-        <option value="12">12</option>
-        <option value="26">26</option>
-        <option value="52">52</option>
-        <option value="all" data-i18n="log_weeks_limit_all"></option>
-      </select>
+<!-- ================= SETTINGS SHEET ================= -->
+<div class="sheet-overlay" id="settingsSheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <div class="sheet">
+    <div class="sheet-grabber"></div>
+    <div class="sheet-head">
+      <h2 id="settingsTitle">Settings</h2>
+      <button class="icon-btn" data-close-sheet aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
+    </div>
+
+    <div class="group-label">Strava</div>
+    <div class="card">
+      <p class="sub" style="margin:0;">Connect your Strava account so your runs are fetched automatically.</p>
+      <div class="actions-row">
+        <button class="btn" id="stravaConnectBtn">Connect to Strava</button>
+        <button class="btn secondary small" id="stravaSyncBtn" style="display:none;">Fetch new runs</button>
+        <button class="btn danger small" id="stravaDisconnectBtn" style="display:none;">Disconnect</button>
+      </div>
+      <p class="hint" id="stravaStatus"></p>
+    </div>
+
+    <div class="group-label">Appearance</div>
+    <div class="card">
+      <div class="segmented" role="group" aria-label="Theme">
+        <button id="themeLightBtn">Light</button>
+        <button id="themeDarkBtn">Dark</button>
+      </div>
+    </div>
+
+    <div class="group-label">Page order</div>
+    <div class="card">
+      <p class="sub" style="margin:0 0 12px;">Drag to choose the order of the pages.</p>
+      <div id="pageOrderList" class="page-order-list"></div>
+    </div>
+
+    <div class="group-label">Data</div>
+    <div class="card">
+      <p class="sub" style="margin:0;">Back up your data, or restore from an earlier export.</p>
+      <div class="actions-row">
+        <button class="btn secondary small" id="exportBtn">Export (JSON)</button>
+        <button class="btn secondary small" id="importBtn">Import</button>
+        <input type="file" id="importFile" accept="application/json" style="display:none;">
+      </div>
+      <p class="hint" id="importStatus"></p>
+    </div>
+
+    <div class="group-label">App update</div>
+    <div class="card">
+      <p class="sub" style="margin:0;">App looking outdated, or a new feature not working? Clear the local cache and load the latest version.</p>
+      <div class="actions-row">
+        <button class="btn secondary small" id="clearCacheBtn">Clear cache &amp; reload</button>
+      </div>
+    </div>
+
+    <footer class="app-footer">
+      <p>All data is stored locally in your browser. Nothing is sent anywhere except to Strava.</p>
+      <p id="versionFooter"></p>
+    </footer>
+  </div>
+</div>
+
+<!-- ================= LOG SETTINGS SHEET ================= -->
+<div class="sheet-overlay" id="logSettingsModal" role="dialog" aria-modal="true" aria-labelledby="logSettingsTitle">
+  <div class="sheet">
+    <div class="sheet-grabber"></div>
+    <div class="sheet-head">
+      <h2 id="logSettingsTitle">Weekly log</h2>
+      <button class="icon-btn" data-close-sheet aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="card">
+      <div class="field">
+        <label for="logWeeksLimit">Number of recent weeks shown</label>
+        <select id="logWeeksLimit">
+          <option value="4">4</option>
+          <option value="8">8</option>
+          <option value="12">12</option>
+          <option value="26">26</option>
+          <option value="52">52</option>
+          <option value="all">All</option>
+        </select>
+      </div>
     </div>
   </div>
 </div>
 
-<div class="modal-overlay" id="chartSettingsModal" style="display:none;">
-  <div class="modal-box">
-    <button class="modal-close" data-close-modal>✕</button>
-    <h2>📈 <span data-i18n="chart_settings_heading"></span></h2>
-    <p class="sub" data-i18n="chart_settings_sub"></p>
-    <div class="actions-row" id="chartPresets">
-      <button class="btn secondary small" data-preset="week" data-i18n="preset_week"></button>
-      <button class="btn secondary small" data-preset="month" data-i18n="preset_month"></button>
-      <button class="btn secondary small" data-preset="lastMonth" data-i18n="preset_last_month"></button>
-      <button class="btn secondary small" data-preset="year" data-i18n="preset_year"></button>
-      <button class="btn secondary small" data-preset="lastYear" data-i18n="preset_last_year"></button>
-      <button class="btn secondary small" data-preset="all" data-i18n="preset_all"></button>
+<!-- ================= CHART SETTINGS SHEET ================= -->
+<div class="sheet-overlay" id="chartSettingsModal" role="dialog" aria-modal="true" aria-labelledby="chartSettingsTitle">
+  <div class="sheet">
+    <div class="sheet-grabber"></div>
+    <div class="sheet-head">
+      <h2 id="chartSettingsTitle">Chart range</h2>
+      <button class="icon-btn" data-close-sheet aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
     </div>
-    <p class="hint" data-i18n="chart_custom_range_hint"></p>
-    <div class="grid-2">
-      <div class="field">
-        <label for="chartFromDate" data-i18n="chart_from_label"></label>
-        <input type="date" id="chartFromDate">
+    <div class="card">
+      <p class="sub" style="margin:0;">Limit which weeks the charts show.</p>
+      <div class="actions-row" id="chartPresets">
+        <button class="btn secondary small" data-preset="week">This week</button>
+        <button class="btn secondary small" data-preset="month">This month</button>
+        <button class="btn secondary small" data-preset="lastMonth">Last month</button>
+        <button class="btn secondary small" data-preset="year">This year</button>
+        <button class="btn secondary small" data-preset="lastYear">Last year</button>
+        <button class="btn secondary small" data-preset="all">All</button>
       </div>
-      <div class="field">
-        <label for="chartToDate" data-i18n="chart_to_label"></label>
-        <input type="date" id="chartToDate">
+    </div>
+    <div class="group-label">Custom range</div>
+    <div class="card">
+      <div class="grid-2">
+        <div class="field">
+          <label for="chartFromDate">From week</label>
+          <input type="date" id="chartFromDate">
+        </div>
+        <div class="field">
+          <label for="chartToDate">To week</label>
+          <input type="date" id="chartToDate">
+        </div>
       </div>
     </div>
   </div>
 </div>
 
 <script>
-// Bump denne ved hver ændring, der pushes - vises i Indstillinger, så det er
-// nemt at se om en telefon rent faktisk har hentet den nyeste version.
-const APP_VERSION = "2026-09-24.2";
+// Bump this with every change that is pushed. It is shown in Settings, so it
+// is easy to check whether a phone has actually loaded the latest version.
+const APP_VERSION = "2026-12-07.1";
 const KM_PER_MILE = 1.609344;
+// Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
-const LANG_KEY = "lobeokonomi-lang";
 const THEME_KEY = "lobeokonomi-theme";
 const LOG_WEEKS_LIMIT_KEY = "lobeokonomi-log-weeks-limit";
 const CHART_RANGE_KEY = "lobeokonomi-chart-range";
+const PAGE_ORDER_KEY = "lobeokonomi-page-order";
+const SKIP_SW_RELOAD_KEY = "lobeokonomi-skip-sw-reload";
 
 let logWeeksLimit = localStorage.getItem(LOG_WEEKS_LIMIT_KEY) || "12";
 let chartRange = (() => {
@@ -536,206 +678,55 @@ let chartRange = (() => {
   return {from: null, to: null};
 })();
 
-// --- Strava-integration: se worker/strava-worker.js ---
+// --- Strava integration: see worker/strava-worker.js ---
 const STRAVA_CLIENT_ID = "280932";
 const STRAVA_WORKER_URL = "https://running-economy.andreas-m-steiner.workers.dev";
 
-/* ---------- i18n ---------- */
+/* ---------- Text ---------- */
 const STRINGS = {
-  da: {
-    page_log: "Log", page_tools: "Værktøjer", page_settings: "Indstillinger", page_charts: "Grafer",
-    log_heading: "Ugentlig log",
-    log_sub: "Automatisk opsummering pr. uge ud fra dine Strava-løbeture. Stigning og 10%-grænse beregnes ud fra ugen før.",
-    log_col_week: "Uge", log_col_period: "Periode",
-    log_col_actual: "Km", log_col_increase: "Stigning", log_col_allowed: "Tilladt",
-    log_empty: "Ingen uger endnu — forbind Strava under Indstillinger for at hente dine løbeture.",
-    log_empty_connected: "Ingen løbeture registreret endnu. Tryk \"Hent nye løbeture\" under Indstillinger → Strava.",
-    today_badge: "i dag", log_in_progress: "i gang",
-    overview_heading: "Oversigt",
-    overview_sub: "Samlet status på tværs af alle uger i loggen.",
-    stat_weeks: "Uger logget", stat_totalkm: "Km i alt", stat_longest_week: "Længste uge",
-    stat_longest_trip: "Længste tur", stat_avg_increase: "Gns. stigning",
-    trips_heading: "Ugens ture",
-    trips_sub: "Dine løbeture for ugen, hentet fra Strava. Brug pilene til at se andre uger.",
-    week_nav_today: "I dag",
-    goal_note: "Mål: {goal} km (10% mere end ugen før)",
-    goal_note_none: "Intet mål endnu — mangler data for ugen før.",
-    stat_total_time: "Tid i alt",
-    trip_pace: "{pace} min/km", trip_no_time: "",
-    trips_empty: "Ingen ture denne uge — forbind Strava under Indstillinger.",
-    trips_empty_connected: "Ingen ture registreret denne uge.",
-    trip_generic: "Tur {n}",
-    stat_total_done: "Løbet i alt", stat_total_left: "Tilbage",
-    pace_heading: "Pace-beregner",
-    pace_sub: "Udfyld to felter, og tryk på den knap der matcher det du mangler.",
-    pace_label: "Pace (min/km, mm:ss)", pace_placeholder: "fx 5:30",
-    time_label: "Tid (hh:mm:ss eller mm:ss)", time_placeholder: "fx 45:00",
-    dist_label: "Distance (km)", dist_placeholder: "fx 10",
-    btn_calc_dist: "Beregn distance", btn_calc_time: "Beregn tid", btn_calc_pace: "Beregn pace", btn_clear: "Ryd",
-    err_dist: "Udfyld pace og tid korrekt (fx 5:30 og 45:00).",
-    err_time: "Udfyld pace og distance korrekt (fx 5:30 og 10).",
-    err_pace: "Udfyld tid og distance korrekt (fx 45:00 og 10).",
-    convert_heading: "Enhedskonvertering",
-    convert_sub: "1 mile = 1.609344 km. Skriv i et felt, det andet opdateres automatisk.",
-    km_label: "Kilometer", km_placeholder: "fx 10",
-    miles_label: "Miles", miles_placeholder: "fx 6.21",
-    pace_km_label: "Pace pr. km (mm:ss)", pace_km_placeholder: "fx 5:00",
-    pace_mile_label: "Pace pr. mile (mm:ss)", pace_mile_placeholder: "fx 8:03",
-    strava_heading: "Strava",
-    strava_sub: "Forbind din Strava-konto, så dine løbeture automatisk hentes ind i \"Ugens ture\".",
-    btn_strava_connect: "Forbind til Strava", btn_strava_sync: "🔄 Hent nye løbeture", btn_strava_disconnect: "Afbryd forbindelse",
-    strava_not_configured: "Strava-integrationen er endnu ikke sat op (mangler Client ID/Worker-URL).",
-    strava_connected: "Forbundet til Strava{name}.",
-    strava_connected_as: " som {name}",
-    strava_login_cancelled: "Strava-login blev afbrudt.",
-    strava_connecting: "Forbinder til Strava...",
-    strava_login_error: "Fejl ved Strava-login: {msg}",
-    strava_fetching: "Henter løbeture fra Strava...",
-    strava_imported: "{n} ny{suffix} løbetur{plural} importeret fra Strava.",
-    strava_none_new: "Ingen nye løbeture at hente fra Strava.",
-    strava_backfilled: "{n} eksisterende tur(e) fik tilføjet tid/pace.",
-    strava_disconnect_confirm: "Afbryd forbindelsen til Strava? Allerede importerede ture bliver ikke slettet.",
-    strava_error: "Fejl: {msg}",
-    data_heading: "Data",
-    data_sub: "Tag en sikkerhedskopi af dine data, eller gendan fra en tidligere eksport.",
-    btn_export: "⬇️ Eksportér data (JSON)", btn_import: "⬆️ Importér data",
-    data_imported_at: "Data importeret kl. {time}",
-    data_import_error: "Kunne ikke importere: {msg}",
-    data_import_overwrite_confirm: "Dette overskriver dine nuværende data i denne browser. Fortsæt?",
-    update_heading: "App-opdatering", update_sub: "Ser appen forældet ud, eller virker en ny funktion ikke? Ryd den lokale cache og hent den nyeste version.",
-    btn_clear_cache: "Ryd cache og genindlæs", clear_cache_confirm: "Appen genindlæses og henter den nyeste version. Dine løbedata bliver ikke slettet (kun visnings-cachen). Fortsæt?",
-    lang_heading: "Sprog", lang_sub: "Vælg det sprog appen skal vises i.",
-    theme_heading: "Udseende", theme_sub: "Vælg mellem lyst og mørkt tema.",
-    theme_light: "Lyst", theme_dark: "Mørkt",
-    chart_weekly_heading: "Km pr. uge", chart_weekly_sub: "Søjlehøjde = km løbet den uge. Farve viser om stigningen holder sig inden for 10%-reglen.",
-    chart_cumulative_heading: "Samlet distance over tid", chart_cumulative_sub: "Akkumuleret antal km på tværs af alle uger.",
-    chart_legend_low: "0%", chart_legend_high: "100%+",
-    charts_empty: "Ingen data endnu — forbind Strava under Indstillinger.",
-    chart_week_tooltip: "Uge {week}: {val} km",
-    chart_date_tooltip: "{date}: {val} km i alt",
-    page_order_heading: "Rækkefølge på sider", page_order_sub: "Bestem hvilken rækkefølge de fire sider skal vises i.",
-    log_settings_heading: "Ugentlig log", log_settings_sub: "Vælg hvor mange af de seneste uger loggen skal vise.",
-    log_weeks_limit_label: "Antal uger vist", log_weeks_limit_all: "Alle",
-    chart_settings_heading: "Grafer", chart_settings_sub: "Begræns hvilke uger graferne viser. Lad stå tomt for at se alt.",
-    chart_from_label: "Fra uge (dato)", chart_to_label: "Til uge (dato)",
-    chart_custom_range_hint: "Eller vælg en brugerdefineret periode:",
-    preset_week: "Denne uge", preset_month: "Denne måned", preset_last_month: "Sidste måned",
-    preset_year: "Dette år", preset_last_year: "Sidste år", preset_all: "Alle",
-    footer_text: "Alle data gemmes lokalt i din browser (localStorage) — intet sendes til nettet."
-  },
-  en: {
-    page_log: "Log", page_tools: "Tools", page_settings: "Settings", page_charts: "Charts",
-    log_heading: "Weekly Log",
-    log_sub: "Automatic weekly summary based on your Strava runs. Increase and the 10% limit are calculated from the previous week.",
-    log_col_week: "Week", log_col_period: "Period",
-    log_col_actual: "Km", log_col_increase: "Increase", log_col_allowed: "Allowed",
-    log_empty: "No weeks yet — connect Strava under Settings to fetch your runs.",
-    log_empty_connected: "No runs recorded yet. Tap \"Fetch new runs\" under Settings → Strava.",
-    today_badge: "today", log_in_progress: "in progress",
-    overview_heading: "Overview",
-    overview_sub: "Combined status across all weeks in the log.",
-    stat_weeks: "Weeks logged", stat_totalkm: "Total km", stat_longest_week: "Longest week",
-    stat_longest_trip: "Longest run", stat_avg_increase: "Avg. increase",
-    trips_heading: "This Week's Runs",
-    trips_sub: "Your runs for the week, fetched from Strava. Use the arrows to view other weeks.",
-    week_nav_today: "Today",
-    goal_note: "Goal: {goal} km (10% more than the week before)",
-    goal_note_none: "No goal yet — missing data for the week before.",
-    stat_total_time: "Total time",
-    trip_pace: "{pace} min/km", trip_no_time: "",
-    trips_empty: "No runs this week — connect Strava under Settings.",
-    trips_empty_connected: "No runs recorded this week.",
-    trip_generic: "Run {n}",
-    stat_total_done: "Total run", stat_total_left: "Remaining",
-    pace_heading: "Pace Calculator",
-    pace_sub: "Fill in two fields, then press the button matching what's missing.",
-    pace_label: "Pace (min/km, mm:ss)", pace_placeholder: "e.g. 5:30",
-    time_label: "Time (hh:mm:ss or mm:ss)", time_placeholder: "e.g. 45:00",
-    dist_label: "Distance (km)", dist_placeholder: "e.g. 10",
-    btn_calc_dist: "Calculate distance", btn_calc_time: "Calculate time", btn_calc_pace: "Calculate pace", btn_clear: "Clear",
-    err_dist: "Fill in pace and time correctly (e.g. 5:30 and 45:00).",
-    err_time: "Fill in pace and distance correctly (e.g. 5:30 and 10).",
-    err_pace: "Fill in time and distance correctly (e.g. 45:00 and 10).",
-    convert_heading: "Unit Conversion",
-    convert_sub: "1 mile = 1.609344 km. Type in one field, the other updates automatically.",
-    km_label: "Kilometers", km_placeholder: "e.g. 10",
-    miles_label: "Miles", miles_placeholder: "e.g. 6.21",
-    pace_km_label: "Pace per km (mm:ss)", pace_km_placeholder: "e.g. 5:00",
-    pace_mile_label: "Pace per mile (mm:ss)", pace_mile_placeholder: "e.g. 8:03",
-    strava_heading: "Strava",
-    strava_sub: "Connect your Strava account so your runs are automatically fetched into \"This Week's Runs\".",
-    btn_strava_connect: "Connect to Strava", btn_strava_sync: "🔄 Fetch new runs", btn_strava_disconnect: "Disconnect",
-    strava_not_configured: "The Strava integration isn't set up yet (missing Client ID/Worker URL).",
-    strava_connected: "Connected to Strava{name}.",
-    strava_connected_as: " as {name}",
-    strava_login_cancelled: "Strava login was cancelled.",
-    strava_connecting: "Connecting to Strava...",
-    strava_login_error: "Error during Strava login: {msg}",
-    strava_fetching: "Fetching runs from Strava...",
-    strava_imported: "{n} new run{plural} imported from Strava.",
-    strava_none_new: "No new runs to fetch from Strava.",
-    strava_backfilled: "{n} existing run(s) got time/pace added.",
-    strava_disconnect_confirm: "Disconnect from Strava? Already imported runs won't be deleted.",
-    strava_error: "Error: {msg}",
-    data_heading: "Data",
-    data_sub: "Back up your data, or restore from a previous export.",
-    btn_export: "⬇️ Export data (JSON)", btn_import: "⬆️ Import data",
-    data_imported_at: "Data imported at {time}",
-    data_import_error: "Could not import: {msg}",
-    data_import_overwrite_confirm: "This will overwrite your current data in this browser. Continue?",
-    update_heading: "App update", update_sub: "App looking outdated, or a new feature not working? Clear the local cache and fetch the latest version.",
-    btn_clear_cache: "Clear cache & reload", clear_cache_confirm: "The app will reload and fetch the latest version. Your running data will not be deleted (only the display cache). Continue?",
-    lang_heading: "Language", lang_sub: "Choose the language the app is displayed in.",
-    theme_heading: "Appearance", theme_sub: "Choose between light and dark theme.",
-    theme_light: "Light", theme_dark: "Dark",
-    chart_weekly_heading: "Km per week", chart_weekly_sub: "Bar height = km run that week. Color shows whether the increase stayed within the 10% rule.",
-    chart_cumulative_heading: "Total distance over time", chart_cumulative_sub: "Cumulative km across all weeks.",
-    chart_legend_low: "0%", chart_legend_high: "100%+",
-    charts_empty: "No data yet — connect Strava under Settings.",
-    chart_week_tooltip: "Week {week}: {val} km",
-    chart_date_tooltip: "{date}: {val} km total",
-    page_order_heading: "Page order", page_order_sub: "Choose which order the four pages are shown in.",
-    log_settings_heading: "Weekly Log", log_settings_sub: "Choose how many of the most recent weeks the log should show.",
-    log_weeks_limit_label: "Number of weeks shown", log_weeks_limit_all: "All",
-    chart_settings_heading: "Charts", chart_settings_sub: "Limit which weeks the charts show. Leave empty to see everything.",
-    chart_from_label: "From week (date)", chart_to_label: "To week (date)",
-    chart_custom_range_hint: "Or pick a custom range:",
-    preset_week: "This week", preset_month: "This month", preset_last_month: "Last month",
-    preset_year: "This year", preset_last_year: "Last year", preset_all: "All",
-    footer_text: "All data is stored locally in your browser (localStorage) — nothing is sent to the internet."
-  }
+  page_log: "Log", page_tools: "Tools", page_charts: "Charts",
+  log_empty: "No weeks yet. Connect Strava in Settings to fetch your runs.",
+  log_empty_connected: "No runs recorded yet. Tap \"Fetch new runs\" in Settings.",
+  today_badge: "now", log_in_progress: "in progress",
+  goal_note: "Goal: {goal} km (10% more than the week before)",
+  goal_note_none: "No goal yet: there is no data for the week before.",
+  trips_empty: "No runs this week. Connect Strava in Settings.",
+  trips_empty_connected: "No runs recorded this week.",
+  trip_generic: "Run {n}",
+  err_dist: "Fill in pace and time (e.g. 5:30 and 45:00).",
+  err_time: "Fill in pace and distance (e.g. 5:30 and 10).",
+  err_pace: "Fill in time and distance (e.g. 45:00 and 10).",
+  strava_not_configured: "The Strava integration isn't set up yet (missing Client ID or Worker URL).",
+  strava_connected: "Connected to Strava{name}.",
+  strava_connected_as: " as {name}",
+  strava_login_cancelled: "Strava login was cancelled.",
+  strava_connecting: "Connecting to Strava…",
+  strava_login_error: "Error during Strava login: {msg}",
+  strava_fetching: "Fetching runs from Strava…",
+  strava_imported: "{n} new run{plural} imported from Strava.",
+  strava_none_new: "No new runs to fetch from Strava.",
+  strava_backfilled: "{n} existing run(s) got time and pace added.",
+  strava_disconnect_confirm: "Disconnect from Strava? Runs already imported won't be deleted.",
+  strava_error: "Error: {msg}",
+  data_imported_at: "Data imported at {time}",
+  data_import_error: "Could not import: {msg}",
+  data_import_overwrite_confirm: "This will overwrite your current data in this browser. Continue?",
+  clear_cache_confirm: "The app will reload and fetch the latest version. Your running data will not be deleted (only the display cache). Continue?",
+  charts_empty: "No data yet. Connect Strava in Settings.",
+  chart_week_tooltip: "Week {week}: {val} km",
+  chart_date_tooltip: "{date}: {val} km total"
 };
 
-let lang = localStorage.getItem(LANG_KEY) || "da";
 function t(key, vars){
-  let s = (STRINGS[lang] && STRINGS[lang][key]) ?? key;
+  let s = STRINGS[key] ?? key;
   if(vars) Object.entries(vars).forEach(([k,v]) => { s = s.split(`{${k}}`).join(v); });
   return s;
 }
-function setLang(newLang){
-  lang = newLang;
-  localStorage.setItem(LANG_KEY, lang);
-  document.documentElement.lang = lang;
-  applyStaticTranslations();
-  renderAll();
-}
-function applyStaticTranslations(){
-  document.querySelectorAll("[data-i18n]").forEach(el => {
-    el.textContent = t(el.dataset.i18n);
-  });
-  document.querySelectorAll("[data-i18n-placeholder]").forEach(el => {
-    el.placeholder = t(el.dataset.i18nPlaceholder);
-  });
-  updatePageChrome();
-  renderPageOrderList();
-  document.getElementById("langDaBtn").classList.toggle("active", lang === "da");
-  document.getElementById("langEnBtn").classList.toggle("active", lang === "en");
-}
 
-/* ---------- Tema ---------- */
+/* ---------- Theme ---------- */
 function applyTheme(theme){
   document.body.setAttribute("data-theme", theme);
-  document.getElementById("themeColorMeta").content = theme === "light" ? "#f2f5f9" : "#0b1220";
+  document.getElementById("themeColorMeta").content = theme === "light" ? "#f4f7fb" : "#0a111d";
   document.getElementById("themeLightBtn").classList.toggle("active", theme === "light");
   document.getElementById("themeDarkBtn").classList.toggle("active", theme === "dark");
 }
@@ -745,7 +736,7 @@ function setTheme(theme){
   if(typeof renderCharts === "function") renderCharts();
 }
 
-/* ---------- Dato-hjælpere ---------- */
+/* ---------- Date helpers ---------- */
 function toDateStr(d){
   const yyyy = d.getFullYear();
   const mm = String(d.getMonth()+1).padStart(2,"0");
@@ -759,7 +750,7 @@ function addDays(dateStr, days){
 }
 function toMonday(dateStr){
   const d = new Date(dateStr + "T00:00:00");
-  const day = d.getDay(); // 0=søn,1=man,...6=lør
+  const day = d.getDay(); // 0=Sun, 1=Mon, ... 6=Sat
   const diff = day === 0 ? -6 : 1 - day;
   d.setDate(d.getDate() + diff);
   return toDateStr(d);
@@ -776,10 +767,10 @@ function formatShortYearDate(dateStr){
   const [y, m, d] = dateStr.split("-");
   return `${d}/${m}/${y.slice(2)}`;
 }
-// ISO 8601-ugenummer (samme som ugenr.dk) for en given dato.
+// ISO 8601 week number for a given date.
 function isoWeekNumber(dateStr){
   const d = new Date(dateStr + "T00:00:00");
-  const dayNr = (d.getDay() + 6) % 7; // mandag=0 ... søndag=6
+  const dayNr = (d.getDay() + 6) % 7; // Monday=0 ... Sunday=6
   const thursday = new Date(d);
   thursday.setDate(d.getDate() - dayNr + 3);
   const firstThursday = new Date(thursday.getFullYear(), 0, 4);
@@ -787,14 +778,14 @@ function isoWeekNumber(dateStr){
   firstThursday.setDate(firstThursday.getDate() - firstDayNr + 3);
   return 1 + Math.round((thursday - firstThursday) / (7*24*3600*1000));
 }
-// Farveskala for ugentlig stigning: under 0% er neutral, 0-10% er grøn
-// (blødere ved 0%, fuld grøn ved 10%), og herefter glider den gradvist
-// over mod orange og til sidst rød ved 30%+.
+// Colour scale for the weekly increase: below 0% is neutral, 0–10% is green
+// (softer at 0%, full green at 10%), then it gradually shifts towards orange
+// and finally red at 30%+.
 const PCT_COLOR_STOPS = [
-  {p: 0,   c: [94, 166, 117]},  // blød grøn
-  {p: 10,  c: [21, 128, 61]},   // fuld grøn (--accent-2)
-  {p: 20,  c: [217, 119, 6]},   // orange (midtpunkt)
-  {p: 30,  c: [220, 38, 38]},   // rød (--danger)
+  {p: 0,   c: [94, 166, 117]},  // soft green
+  {p: 10,  c: [21, 128, 61]},   // full green
+  {p: 20,  c: [217, 119, 6]},   // orange (midpoint)
+  {p: 30,  c: [220, 38, 38]},   // red
 ];
 function pctColor(pct){
   if(pct === null || isNaN(pct) || pct < 0) return cssVar("--muted");
@@ -832,7 +823,7 @@ function loadData(){
   if(!data) data = { tripsByWeek: {} };
   if(!data.tripsByWeek) data.tripsByWeek = {};
 
-  // migrer ældre format (globalt mål/ture uden ugenøgle)
+  // Migrate the older format (global goal/runs without a week key)
   if(data.goal !== undefined || data.trips !== undefined){
     if(!data.tripsByWeek[CURRENT_WEEK_START]){
       data.tripsByWeek[CURRENT_WEEK_START] = { goal: data.goal ?? null, trips: data.trips ?? [] };
@@ -841,7 +832,7 @@ function loadData(){
     delete data.trips;
   }
 
-  // migrer ældre "Ugentlig log"-format (manuelt tastede uger) ind som ture
+  // Migrate the older "weekly log" format (manually entered weeks) into runs
   if(Array.isArray(data.weeks)){
     data.weeks.forEach(w => {
       if(!w.start) return;
@@ -855,7 +846,7 @@ function loadData(){
     delete data.weeks;
   }
 
-  // fjern tomme pladsholdere - der er ikke længere manuel indtastning
+  // Remove empty placeholders – there is no manual entry any more
   Object.values(data.tripsByWeek).forEach(week => {
     week.trips = week.trips.filter(t => t !== null && t !== undefined && t !== "");
   });
@@ -870,18 +861,18 @@ let data = loadData();
 function saveData(){
   localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
 }
-
 function ensureWeek(weekStart){
   if(!data.tripsByWeek[weekStart]){
-    data.tripsByWeek[weekStart] = {goal: null, trips: []};
+    data.tripsByWeek[weekStart] = { goal: null, trips: [] };
   }
   return data.tripsByWeek[weekStart];
 }
+
 let viewedWeekStart = CURRENT_WEEK_START;
 function viewedWeek(){ return ensureWeek(viewedWeekStart); }
 
-// En tur er enten en ren værdi (ældre/manuelt migreret data, ingen dato)
-// eller {value, date, seconds} (importeret fra Strava, med dato og varighed).
+// A run is either a plain value (older/migrated data, no date)
+// or {value, date, seconds} (imported from Strava, with date and duration).
 function tripValue(t){
   if(t === null || t === undefined) return null;
   return (typeof t === "object") ? t.value : t;
@@ -909,15 +900,15 @@ function weekTripsTotal(weekStart){
   return nums.reduce((s,v) => s+v, 0);
 }
 
-/* ---------- 1. Ugentlig log (afledt af Strava-data) ---------- */
+/* ---------- Weekly log (derived from Strava data) ---------- */
 function getLoggedWeekKeys(){
   return Object.keys(data.tripsByWeek)
     .filter(k => weekTripsTotal(k) !== null)
     .sort();
 }
 
-// Sammenhængende ugerække (ingen huller) fra den første uge med data til nu,
-// så uger uden løbeture (0 km) også vises i stedet for bare at forsvinde.
+// Continuous run of weeks (no gaps) from the first week with data until now,
+// so weeks without runs (0 km) are shown instead of disappearing.
 function getWeekRange(){
   const logged = getLoggedWeekKeys();
   if(logged.length === 0) return [];
@@ -930,8 +921,8 @@ function getWeekRange(){
   return range;
 }
 
-// Uger til grafernes visning: samme sammenhængende rækkefølge, men begrænset
-// til den periode brugeren har valgt under Indstillinger.
+// Weeks for the charts: same continuous sequence, limited to the range the
+// user has chosen in the chart settings.
 function getChartWeekRange(){
   let range = getWeekRange();
   if(chartRange.from) range = range.filter(k => k >= chartRange.from);
@@ -942,7 +933,7 @@ function getChartWeekRange(){
 function renderLog(){
   const body = document.getElementById("logBody");
   body.innerHTML = "";
-  const range = getWeekRange(); // kronologisk (ældst → nyest)
+  const range = getWeekRange(); // chronological (oldest → newest)
 
   if(range.length === 0){
     const tr = document.createElement("tr");
@@ -957,7 +948,7 @@ function renderLog(){
   const limit = logWeeksLimit === "all" ? range.length : Math.min(parseInt(logWeeksLimit, 10), range.length);
   const startIdx = range.length - limit;
 
-  // Nyeste uge øverst, begrænset til de seneste `limit` uger
+  // Newest week first, limited to the most recent `limit` weeks
   for(let i = range.length - 1; i >= startIdx; i--){
     const weekStart = range[i];
     const actual = values[i];
@@ -971,7 +962,7 @@ function renderLog(){
       allowedHtml = `<span class="pill neutral">${(prevActual*1.1).toFixed(1)}</span>`;
       const pct = (actual/prevActual - 1) * 100;
       const color = pctColor(pct);
-      // Indeværende uge er ikke slut endnu – en stigning (fx -100% mandag morgen) giver ikke mening
+      // The current week isn't over yet – an increase (e.g. -100% on Monday morning) makes no sense
       if(isToday) pctHtml = `<span class="pill neutral">${t("log_in_progress")}</span>`;
       else pctHtml = `<span class="pill" style="background:color-mix(in srgb, ${color} 18%, transparent);color:${color};">${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%</span>`;
     }
@@ -1008,16 +999,16 @@ function updateOverallStats(){
   const longestTrip = allTrips.length ? Math.max(...allTrips) : 0;
 
   document.getElementById("statWeeks").textContent = actuals.length;
-  document.getElementById("statTotalKm").textContent = totalKm.toFixed(2) + " km";
-  document.getElementById("statLongest").textContent = longest.toFixed(2) + " km";
-  document.getElementById("statLongestTrip").textContent = longestTrip.toFixed(2) + " km";
+  document.getElementById("statTotalKm").textContent = totalKm.toFixed(1) + " km";
+  document.getElementById("statLongest").textContent = longest.toFixed(1) + " km";
+  document.getElementById("statLongestTrip").textContent = longestTrip.toFixed(1) + " km";
   document.getElementById("statAvgIncrease").textContent =
     avgIncrease === null ? "–" : (avgIncrease >= 0 ? "+" : "") + avgIncrease.toFixed(1) + "%";
 }
 
-/* ---------- 2. Ugens ture (read-only, fra Strava) ---------- */
-// Målet er altid 10% mere end den faktiske km-mængde ugen før - aldrig
-// manuelt sat - så det matcher 10%-reglen i Ugentlig log.
+/* ---------- This week's runs (read-only, from Strava) ---------- */
+// The goal is always 10% more than the actual distance the week before –
+// never set manually – so it matches the 10% rule in the weekly log.
 function computedGoalFor(weekStart){
   const prevActual = weekTripsTotal(addDays(weekStart, -7));
   return prevActual !== null ? prevActual * 1.1 : null;
@@ -1026,7 +1017,7 @@ function computedGoalFor(weekStart){
 function renderTrips(){
   const end = addDays(viewedWeekStart, 6);
   document.getElementById("weekRangeLabel").textContent =
-    `${formatDate(viewedWeekStart)} – ${formatDate(end)}`;
+    `${formatShortDate(viewedWeekStart)} – ${formatDate(end)}`;
 
   const week = viewedWeek();
   const list = document.getElementById("tripsList");
@@ -1071,20 +1062,20 @@ function updateTripStats(){
   const left = goal !== null ? goal - total : null;
   const pct = (goal !== null && goal > 0) ? Math.min(100, (total/goal)*100) : 0;
 
-  document.getElementById("totalDone").textContent = total.toFixed(2) + " km";
-  document.getElementById("totalLeft").textContent = goal !== null ? Math.max(0, left).toFixed(2) + " km" : "–";
+  document.getElementById("totalDone").textContent = total.toFixed(1) + " km";
+  document.getElementById("totalLeft").textContent = goal !== null ? Math.max(0, left).toFixed(1) + " km" : "–";
   document.getElementById("totalTime").textContent = totalSeconds > 0 ? formatDuration(totalSeconds) : "–";
   document.getElementById("progressFill").style.width = pct.toFixed(1) + "%";
   document.getElementById("progressPct").textContent = pct.toFixed(0) + "%";
   document.getElementById("progressText").textContent = goal !== null
-    ? `${total.toFixed(2)} / ${goal.toFixed(2)} km`
-    : `${total.toFixed(2)} km`;
+    ? `${total.toFixed(1)} / ${goal.toFixed(1)} km`
+    : `${total.toFixed(1)} km`;
 
   const leftEl = document.getElementById("totalLeft");
-  leftEl.style.color = (left !== null && left < 0) ? "var(--accent-2)" : "var(--text)";
+  leftEl.style.color = (left !== null && left < 0) ? "var(--accent-2)" : "";
 
   document.getElementById("goalNote").textContent = goal !== null
-    ? t("goal_note", {goal: goal.toFixed(2)})
+    ? t("goal_note", {goal: goal.toFixed(1)})
     : t("goal_note_none");
 }
 document.getElementById("prevWeekBtn").addEventListener("click", () => {
@@ -1100,7 +1091,7 @@ document.getElementById("todayWeekBtn").addEventListener("click", () => {
   renderTrips();
 });
 
-/* ---------- Grafer ---------- */
+/* ---------- Charts ---------- */
 function cssVar(name){
   return getComputedStyle(document.body).getPropertyValue(name).trim();
 }
@@ -1120,12 +1111,12 @@ function showChartTooltip(evt, text){
   el.style.display = "block";
 
   const margin = 8;
-  const rect = el.getBoundingClientRect(); // bredde/højde af tooltip'en med den aktuelle tekst
+  const rect = el.getBoundingClientRect(); // width/height of the tooltip with the current text
   const viewportW = document.documentElement.clientWidth;
   const viewportH = document.documentElement.clientHeight;
 
-  // Vis til højre for pegepunktet som udgangspunkt, men skift til venstre
-  // hvis der ikke er plads, så den aldrig løber ud over skærmkanten.
+  // Show to the right of the pointer by default, but flip to the left if
+  // there's no room, so it never runs off the edge of the screen.
   let left = evt.clientX + 12;
   if(left + rect.width + margin > viewportW) left = evt.clientX - rect.width - 12;
   left = Math.max(margin, Math.min(left, viewportW - rect.width - margin));
@@ -1154,8 +1145,8 @@ function renderWeeklyChart(){
 
   const W = 600, H = 220, padL = 32, padB = 22, padT = 10, padR = 8;
   const plotW = W - padL - padR, plotH = H - padT - padB;
-  // Skaler mellemrum og søjlebredde ned når der er mange uger, så det hele
-  // altid er inden for viewBox'en i stedet for at flyde ud over kortet.
+  // Scale gaps and bar width down when there are many weeks, so everything
+  // always stays inside the viewBox instead of overflowing the card.
   const slot = plotW / range.length;
   const gap = Math.min(4, slot * 0.3);
   const barW = Math.max(0.5, slot - gap);
@@ -1263,7 +1254,7 @@ function renderCharts(){
   renderCumulativeChart();
 }
 
-/* ---------- 3. Pace-beregner ---------- */
+/* ---------- Pace calculator ---------- */
 function parseMMSS(str){
   if(!str) return null;
   const parts = str.trim().replace(",",".").split(":");
@@ -1341,7 +1332,7 @@ document.getElementById("clearPace").addEventListener("click", () => {
   paceError("");
 });
 
-/* ---------- 4. Enhedskonvertering ---------- */
+/* ---------- Unit conversion ---------- */
 const kmField = document.getElementById("kmField");
 const milesField = document.getElementById("milesField");
 kmField.addEventListener("input", () => {
@@ -1480,7 +1471,7 @@ async function syncStravaRuns(){
     const token = await ensureStravaToken();
     if(!token) throw new Error("not connected to Strava yet");
 
-    // Ingen "after"-grænse: hent hele historikken, ikke kun de seneste 90 dage.
+    // No "after" limit: fetch the whole history, not just the last 90 days.
     let page = 1, allActivities = [];
     while(true){
       const res = await fetch(`${STRAVA_WORKER_URL}/activities?page=${page}&per_page=100`, {
@@ -1495,9 +1486,9 @@ async function syncStravaRuns(){
 
     const runs = allActivities.filter(a => a.type === "Run" || a.sport_type === "Run" || a.sport_type === "TrailRun");
 
-    // Find en allerede importeret tur igen: først via gemt Strava-id (ture
-    // importeret efter dette blev tilføjet), ellers via dato+distance (ældre
-    // ture, som endnu ikke har et id gemt).
+    // Find an already imported run again: first by stored Strava id (runs
+    // imported after ids were added), otherwise by date+distance (older runs
+    // that don't have an id stored yet).
     function findExistingTrip(run, dateLocal){
       for(const key in data.tripsByWeek){
         for(const trip of data.tripsByWeek[key].trips){
@@ -1548,11 +1539,7 @@ async function syncStravaRuns(){
     renderStravaStatus();
     const msgParts = [];
     if(imported > 0){
-      msgParts.push(t("strava_imported", {
-        n: imported,
-        suffix: imported === 1 ? "" : "e",
-        plural: imported === 1 ? "" : (lang === "da" ? "e" : "s")
-      }));
+      msgParts.push(t("strava_imported", {n: imported, plural: imported === 1 ? "" : "s"}));
     }
     if(backfilled > 0){
       msgParts.push(t("strava_backfilled", {n: backfilled}));
@@ -1563,13 +1550,13 @@ async function syncStravaRuns(){
   }
 }
 
-/* ---------- Data (eksport/import) ---------- */
+/* ---------- Data (export/import) ---------- */
 document.getElementById("exportBtn").addEventListener("click", () => {
   const blob = new Blob([JSON.stringify(data, null, 2)], {type:"application/json"});
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `lobeokonomi-data-${toDateStr(new Date())}.json`;
+  a.download = `running-economy-data-${toDateStr(new Date())}.json`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -1599,7 +1586,7 @@ document.getElementById("importFile").addEventListener("change", e => {
       renderAll();
       renderStravaStatus();
       document.getElementById("importStatus").textContent =
-        t("data_imported_at", {time: new Date().toLocaleTimeString(lang === "da" ? "da-DK" : "en-US")});
+        t("data_imported_at", {time: new Date().toLocaleTimeString()});
     }catch(err){
       document.getElementById("importStatus").textContent = t("data_import_error", {msg: err.message});
     }
@@ -1608,15 +1595,19 @@ document.getElementById("importFile").addEventListener("change", e => {
   e.target.value = "";
 });
 
-/* ---------- Sidenavigation (swipe + tilpasset rækkefølge) ---------- */
+/* ---------- Page navigation (swipe + custom order) ---------- */
 const pager = document.getElementById("pager");
-const PAGE_ORDER_KEY = "lobeokonomi-page-order";
-const DEFAULT_PAGE_ORDER = ["log","tools","settings","charts"];
+const DEFAULT_PAGE_ORDER = ["log","charts","tools"];
 let pageOrder = (() => {
+  // Older versions also had a "settings" page and stored four keys; keep the
+  // user's relative order of the pages that still exist.
   try{
     const saved = JSON.parse(localStorage.getItem(PAGE_ORDER_KEY));
-    if(Array.isArray(saved) && saved.length === DEFAULT_PAGE_ORDER.length && DEFAULT_PAGE_ORDER.every(k => saved.includes(k))){
-      return saved;
+    if(Array.isArray(saved)){
+      const kept = saved.filter(k => DEFAULT_PAGE_ORDER.includes(k));
+      const order = [...new Set(kept)];
+      DEFAULT_PAGE_ORDER.forEach(k => { if(!order.includes(k)) order.push(k); });
+      return order;
     }
   }catch(e){}
   return DEFAULT_PAGE_ORDER.slice();
@@ -1625,8 +1616,8 @@ let pageOrder = (() => {
 function getPages(){ return [...document.querySelectorAll(".page")]; }
 function getNavButtons(){ return [...document.querySelectorAll(".bottombar-btn")]; }
 
-// Flytter de fysiske DOM-elementer så de matcher pageOrder, og genberegner
-// data-page-indeks på både sider og bundbjælke-knapper.
+// Moves the actual DOM elements to match pageOrder, and recalculates the
+// data-page index on both pages and bottom bar buttons.
 function applyPageOrder(){
   const pagesByKey = {};
   document.querySelectorAll(".page").forEach(p => pagesByKey[p.dataset.key] = p);
@@ -1644,11 +1635,10 @@ function applyPageOrder(){
   });
 }
 
-// Finder hvilken side der aktuelt er "snappet" til visning, ved at se hvilken
-// sides venstrekant ligger tættest på pagerens egen venstrekant. Mere robust
-// end at regne ud fra scrollLeft/clientWidth, som kan være 0/upålidelig lige
-// efter layout-ændringer (fx på mobil, eller når man netop har trukket i
-// side-rækkefølgen).
+// Finds which page is currently snapped into view by checking which page's
+// left edge is closest to the pager's own left edge. More robust than
+// computing from scrollLeft/clientWidth, which can be 0/unreliable right
+// after layout changes (e.g. on mobile, or right after reordering pages).
 function currentPageIndex(){
   const pages = getPages();
   if(pages.length === 0) return 0;
@@ -1661,17 +1651,20 @@ function currentPageIndex(){
   return best;
 }
 function updatePageChromeFor(i){
-  getNavButtons().forEach((b, idx) => b.classList.toggle("active", idx === i));
+  getNavButtons().forEach((b, idx) => {
+    b.classList.toggle("active", idx === i);
+    if(idx === i) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  });
 }
 function goToPageEl(pageEl, behavior){
   if(!pageEl) return;
   pageEl.scrollIntoView({behavior, inline: "start", block: "nearest"});
 }
 function goToPage(i){
-  document.querySelectorAll(".modal-overlay").forEach(o => o.style.display = "none");
+  closeAllSheets();
   const pages = getPages();
-  goToPageEl(pages[i], "instant"); // spring direkte til siden, ingen scroll-animation
-  updatePageChromeFor(i); // opdatér med det samme frem for udelukkende at vente på scroll-eventet
+  goToPageEl(pages[i], "instant"); // jump straight to the page, no scroll animation
+  updatePageChromeFor(i); // update right away rather than only waiting for the scroll event
 }
 function updatePageChrome(){
   updatePageChromeFor(currentPageIndex());
@@ -1694,7 +1687,7 @@ function renderPageOrderList(){
     row.className = "page-order-item";
     row.dataset.key = key;
     row.innerHTML = `
-      <span class="drag-handle">⠿</span>
+      <span class="drag-handle" aria-hidden="true"><svg class="icon"><use href="#i-grip"/></svg></span>
       <span class="page-order-label">${t("page_" + key)}</span>
     `;
     container.appendChild(row);
@@ -1702,8 +1695,8 @@ function renderPageOrderList(){
   attachPageOrderDrag(container);
 }
 
-// Finder den række hvis midtpunkt ligger lige under y - bruges til at afgøre
-// hvor den række der trækkes skal indsættes.
+// Finds the row whose midpoint lies just below y – used to decide where the
+// dragged row should be inserted.
 function getDragRowAfter(container, y, excludeEl){
   const rows = [...container.querySelectorAll(".page-order-item")].filter(el => el !== excludeEl);
   return rows.reduce((closest, row) => {
@@ -1730,12 +1723,13 @@ function attachPageOrderDrag(container){
         row.classList.remove("dragging");
         document.removeEventListener("pointermove", onMove);
         document.removeEventListener("pointerup", onUp);
+        // Stay on the page that was showing, wherever it now sits in the order
+        const currentKey = getPages()[currentPageIndex()]?.dataset.key;
         pageOrder = [...container.querySelectorAll(".page-order-item")].map(r => r.dataset.key);
         localStorage.setItem(PAGE_ORDER_KEY, JSON.stringify(pageOrder));
         applyPageOrder();
         renderPageOrderList();
-        // Bliv på Indstillinger-siden, uanset hvor den nu ligger i rækkefølgen
-        goToPageEl(document.querySelector('.page[data-key="settings"]'), "instant");
+        goToPageEl(document.querySelector(`.page[data-key="${currentKey}"]`), "instant");
         updatePageChrome();
       };
       document.addEventListener("pointermove", onMove);
@@ -1744,29 +1738,46 @@ function attachPageOrderDrag(container){
   });
 }
 
-/* ---------- Sprog/tema-knapper ---------- */
-document.getElementById("langDaBtn").addEventListener("click", () => setLang("da"));
-document.getElementById("langEnBtn").addEventListener("click", () => setLang("en"));
+/* ---------- Theme buttons ---------- */
 document.getElementById("themeLightBtn").addEventListener("click", () => setTheme("light"));
 document.getElementById("themeDarkBtn").addEventListener("click", () => setTheme("dark"));
 
-/* ---------- Popup-indstillinger ---------- */
-function openModal(id){
-  document.getElementById(id).style.display = "flex";
+/* ---------- Bottom sheets ---------- */
+let sheetReturnFocus = null;
+function openSheet(id){
+  const overlay = document.getElementById(id);
+  closeAllSheets();
+  hideChartTooltip();
+  sheetReturnFocus = document.activeElement;
+  overlay.classList.add("open");
+  overlay.removeAttribute("inert");
+  overlay.querySelector(".sheet").scrollTop = 0;
+  const closeBtn = overlay.querySelector("[data-close-sheet]");
+  if(closeBtn) closeBtn.focus({preventScroll: true});
 }
-function closeModal(overlay){
-  overlay.style.display = "none";
+function closeSheet(overlay){
+  if(!overlay.classList.contains("open")) return;
+  overlay.classList.remove("open");
+  overlay.setAttribute("inert", "");
+  if(sheetReturnFocus && document.contains(sheetReturnFocus)) sheetReturnFocus.focus({preventScroll: true});
+  sheetReturnFocus = null;
 }
-document.getElementById("openLogSettingsBtn").addEventListener("click", () => openModal("logSettingsModal"));
-document.getElementById("openChartSettingsBtn").addEventListener("click", () => openModal("chartSettingsModal"));
-document.querySelectorAll("[data-close-modal]").forEach(btn => {
-  btn.addEventListener("click", () => closeModal(btn.closest(".modal-overlay")));
+function closeAllSheets(){
+  document.querySelectorAll(".sheet-overlay.open").forEach(closeSheet);
+}
+document.querySelectorAll(".sheet-overlay").forEach(overlay => {
+  overlay.setAttribute("inert", "");
+  overlay.addEventListener("click", e => { if(e.target === overlay) closeSheet(overlay); });
 });
-document.querySelectorAll(".modal-overlay").forEach(overlay => {
-  overlay.addEventListener("click", e => { if(e.target === overlay) closeModal(overlay); });
+document.querySelectorAll("[data-close-sheet]").forEach(btn => {
+  btn.addEventListener("click", () => closeSheet(btn.closest(".sheet-overlay")));
 });
+document.addEventListener("keydown", e => { if(e.key === "Escape") closeAllSheets(); });
+document.getElementById("openSettingsBtn").addEventListener("click", () => openSheet("settingsSheet"));
+document.getElementById("openLogSettingsBtn").addEventListener("click", () => openSheet("logSettingsModal"));
+document.getElementById("openChartSettingsBtn").addEventListener("click", () => openSheet("chartSettingsModal"));
 
-/* ---------- Log-/graf-indstillinger ---------- */
+/* ---------- Log/chart settings ---------- */
 function renderSettingsInputs(){
   const logSelect = document.getElementById("logWeeksLimit");
   if(logSelect) logSelect.value = logWeeksLimit;
@@ -1809,14 +1820,14 @@ function applyChartPreset(preset){
     to = CURRENT_WEEK_START;
   } else if(preset === "lastMonth"){
     from = toMonday(toDateStr(new Date(y, m-1, 1)));
-    to = toMonday(toDateStr(new Date(y, m, 0))); // dag 0 = sidste dag i forrige måned
+    to = toMonday(toDateStr(new Date(y, m, 0))); // day 0 = last day of the previous month
   } else if(preset === "year"){
     from = toMonday(toDateStr(new Date(y, 0, 1)));
     to = CURRENT_WEEK_START;
   } else if(preset === "lastYear"){
     from = toMonday(toDateStr(new Date(y-1, 0, 1)));
     to = toMonday(toDateStr(new Date(y-1, 11, 31)));
-  } // "all" (eller ukendt) -> from/to forbliver null, dvs. hele historikken
+  } // "all" (or unknown) -> from/to stay null, i.e. the whole history
 
   chartRange = {from, to};
   localStorage.setItem(CHART_RANGE_KEY, JSON.stringify(chartRange));
@@ -1835,16 +1846,16 @@ function renderAll(){
   renderSettingsInputs();
 }
 
-document.documentElement.lang = lang;
 applyTheme(localStorage.getItem(THEME_KEY) || "dark");
 applyPageOrder();
-applyStaticTranslations();
+updatePageChrome();
+renderPageOrderList();
 renderAll();
 renderStravaStatus();
 document.getElementById("versionFooter").textContent = `Version ${APP_VERSION}`;
 
-// Synkroniser automatisk med Strava, når appen åbnes (højst hvert 15. minut,
-// for ikke at overbelaste Strava-API'et) - i stedet for kun ved manuelt tryk.
+// Sync with Strava automatically when the app is opened (at most every 15
+// minutes, so as not to overload the Strava API) – not only on manual tap.
 async function autoSyncStravaIfDue(){
   if(!data.strava.refreshToken) return;
   const now = Date.now();
@@ -1858,8 +1869,8 @@ document.addEventListener("visibilitychange", () => {
   if(document.visibilityState === "visible") autoSyncStravaIfDue();
 });
 
-// Ryd cache-bust-parameteren fra en "Ryd cache og genindlæs"-navigation,
-// så adresselinjen ikke bliver stående med et ?v=... bagefter.
+// Remove the cache-bust parameter left by "Clear cache & reload", so the
+// address bar doesn't keep showing ?v=... afterwards.
 if(new URLSearchParams(location.search).has("v")){
   const cleanUrl = new URL(location.href);
   cleanUrl.searchParams.delete("v");
@@ -1871,17 +1882,16 @@ handleStravaRedirect();
 if(!cameFromStravaRedirect) autoSyncStravaIfDue();
 
 if("serviceWorker" in navigator){
-  // Når en ny service worker overtager (fordi den nye version har kaldt
-  // skipWaiting), genindlæser vi siden automatisk én gang, så opdateringer
-  // rammer med det samme i stedet for at kræve manuel cache-rydning.
+  // When a new service worker takes over (because the new version called
+  // skipWaiting), reload the page once automatically, so updates apply right
+  // away instead of requiring a manual cache clear.
   let swRefreshing = false;
-  // Lige efter en manuel "Ryd cache og genindlæs" registrerer den friske
-  // side en helt ny service worker, som selv aktiverer sig og udløser endnu
-  // et controllerchange - uden dette flag ville det give et uønsket ekstra
-  // genindlæs oveni det brugeren selv bad om, med risiko for at ramme en
-  // ufærdig mellemtilstand undervejs.
-  if(sessionStorage.getItem("lobeokonomi-skip-sw-reload")){
-    sessionStorage.removeItem("lobeokonomi-skip-sw-reload");
+  // Right after a manual "Clear cache & reload" the fresh page registers a
+  // brand-new service worker, which activates itself and fires another
+  // controllerchange – without this flag that would cause an unwanted extra
+  // reload on top of the one the user asked for.
+  if(sessionStorage.getItem(SKIP_SW_RELOAD_KEY)){
+    sessionStorage.removeItem(SKIP_SW_RELOAD_KEY);
     swRefreshing = true;
   }
   navigator.serviceWorker.addEventListener("controllerchange", () => {
@@ -1892,7 +1902,7 @@ if("serviceWorker" in navigator){
 
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("sw.js").then(reg => {
-      // Bed en evt. ventende (ny) service worker om at overtage med det samme
+      // Ask any waiting (new) service worker to take over straight away
       if(reg.waiting) reg.waiting.postMessage("skipWaiting");
       reg.addEventListener("updatefound", () => {
         const newWorker = reg.installing;
@@ -1919,13 +1929,13 @@ async function clearAppCacheAndReload(){
       await Promise.all(regs.map(r => r.unregister()));
     }
   }catch(e){
-    console.warn("Kunne ikke rydde cache fuldstændigt:", e);
+    console.warn("Could not fully clear the cache:", e);
   }
-  sessionStorage.setItem("lobeokonomi-skip-sw-reload", "1");
-  // Naviger til en cache-bustet URL i stedet for location.reload(). En URL
-  // med en ukendt forespørgselsstreng har browseren aldrig set før, så der
-  // er ingen tvivl om cache overhovedet - hverken Service Worker-cachen
-  // (allerede ryddet ovenfor) eller browserens egen, separate HTTP-cache.
+  sessionStorage.setItem(SKIP_SW_RELOAD_KEY, "1");
+  // Navigate to a cache-busted URL instead of location.reload(). A URL with an
+  // unknown query string has never been seen by the browser, so there's no
+  // doubt about caching at all – neither the service worker cache (already
+  // cleared above) nor the browser's own separate HTTP cache.
   const freshUrl = new URL(location.href);
   freshUrl.searchParams.set("v", Date.now().toString());
   location.replace(freshUrl.toString());
