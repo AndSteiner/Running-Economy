@@ -1160,7 +1160,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-10.10";
+const APP_VERSION = "2026-12-10.11";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -1629,10 +1629,11 @@ function updateTripStats(){
   const frac = (goal !== null && goal > 0) ? Math.min(1, total/goal) : 0;
   const over = left !== null && left < 0;
 
-  document.getElementById("totalDone").textContent = formatKm(total);
-  document.getElementById("goalValue").textContent = goal !== null ? formatKm(goal) + " km" : "–";
+  // Two decimals, as in the runs list, so 6,01 + 4,96 shows as 10,97 and not 11,0.
+  document.getElementById("totalDone").textContent = formatKm(total, 2);
+  document.getElementById("goalValue").textContent = goal !== null ? formatKm(goal, 2) + " km" : "–";
   const leftEl = document.getElementById("totalLeft");
-  leftEl.textContent = left === null ? "–" : over ? `${formatKm(-left)} km over` : formatKm(left) + " km";
+  leftEl.textContent = left === null ? "–" : over ? `${formatKm(-left, 2)} km over` : formatKm(left, 2) + " km";
   leftEl.style.color = over ? "var(--warn)" : "";
   document.getElementById("totalTime").textContent = totalSeconds > 0 ? formatDuration(totalSeconds) : "–";
 
@@ -1643,7 +1644,7 @@ function updateTripStats(){
   document.getElementById("ring").classList.toggle("over", over);
 
   document.getElementById("goalNote").textContent = goal !== null
-    ? t("goal_note", {goal: formatKm(goal), base: baselineName()})
+    ? t("goal_note", {goal: formatKm(goal, 2), base: baselineName()})
     : t("goal_note_none");
 }
 document.getElementById("prevWeekBtn").addEventListener("click", () => {
