@@ -559,7 +559,7 @@
     <div class="wrap">
       <div class="card connect-card" id="connectCard" hidden>
         <h2>Connect to get started</h2>
-        <p class="sub">Your runs are fetched automatically from Garmin (through Home Assistant) or Strava, so the log, charts and insights fill in by themselves.</p>
+        <p class="sub">Your runs are fetched automatically from Garmin through your Home Assistant, so the log, charts and insights fill in by themselves.</p>
         <div class="actions-row"><button class="btn" id="connectCardBtn">Connect</button></div>
       </div>
 
@@ -600,7 +600,7 @@
         <div class="runs-list" id="tripsList"></div>
         <div class="sync-row" id="syncRow" hidden>
           <span id="syncText"></span>
-          <button class="icon-btn" id="syncNowBtn" aria-label="Sync with Strava now" title="Sync now"><svg class="icon"><use href="#i-refresh"/></svg></button>
+          <button class="icon-btn" id="syncNowBtn" aria-label="Sync with Garmin now" title="Sync now"><svg class="icon"><use href="#i-refresh"/></svg></button>
         </div>
       </div>
 
@@ -645,7 +645,7 @@
         <div class="card-head">
           <div class="titles">
             <h2>Shoes</h2>
-            <p class="sub">Distance on each pair, from the shoe you pick on Strava.</p>
+            <p class="sub">Your shoes in Garmin Connect, with their total distance.</p>
           </div>
         </div>
         <div class="shoes" id="shoesList"></div>
@@ -959,19 +959,6 @@
       <p class="hint" id="garminStatus"></p>
     </div>
 
-    <div class="group-label">Strava</div>
-    <div class="card">
-      <p class="sub" style="margin:0;">Connect your Strava account so your runs are fetched automatically.</p>
-      <div class="actions-row">
-        <button class="btn" id="stravaConnectBtn">Connect to Strava</button>
-        <button class="btn secondary small" id="stravaSyncBtn" style="display:none;">Fetch new runs</button>
-        <button class="btn secondary small" id="stravaFullSyncBtn" style="display:none;">Full re-sync</button>
-        <button class="btn danger small" id="stravaDisconnectBtn" style="display:none;">Disconnect</button>
-      </div>
-      <p class="hint" id="stravaStatus"></p>
-      <p class="hint" id="stravaFullHint" style="display:none;">New runs are fetched each time you open the app, or pull down on the Log page. Full re-sync checks every run against Strava and brings edits and deletions across.</p>
-    </div>
-
     <div class="group-label">Appearance</div>
     <div class="card">
       <div class="segmented" role="group" aria-label="Theme">
@@ -1006,7 +993,7 @@
     </div>
 
     <footer class="app-footer">
-      <p>All data is stored locally in your browser. Nothing is sent anywhere except to Strava.</p>
+      <p>All data is stored locally in your browser. The app only talks to your own Home Assistant (for Garmin) and the map and route services on the Routes page.</p>
       <p id="versionFooter"></p>
     </footer>
   </div>
@@ -1060,7 +1047,7 @@
     </div>
     <div class="stat-row" id="runStats"></div>
     <div class="actions-row" style="margin-top:16px;">
-      <a class="btn secondary strava-link" id="runStravaLink" target="_blank" rel="noopener">View on Strava</a>
+      <a class="btn secondary strava-link" id="runStravaLink" target="_blank" rel="noopener">View on Garmin Connect</a>
     </div>
   </div>
 </div>
@@ -1126,7 +1113,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-10.1";
+const APP_VERSION = "2026-12-10.2";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -1150,14 +1137,11 @@ let chartRange = (() => {
   return {from: null, to: null};
 })();
 
-// --- Strava integration: see worker/strava-worker.js ---
-const STRAVA_CLIENT_ID = "280932";
-const STRAVA_WORKER_URL = "https://running-economy.andreas-m-steiner.workers.dev";
 
 /* ---------- Text ---------- */
 const STRINGS = {
   page_log: "Log", page_tools: "Tools", page_charts: "Charts", page_routes: "Routes",
-  log_empty: "No weeks yet. Connect Strava in Settings to fetch your runs.",
+  log_empty: "No weeks yet. Connect Garmin in Settings to fetch your runs.",
   log_empty_connected: "No runs recorded yet. Tap \"Fetch new runs\" in Settings.",
   log_in_progress: "in progress",
   goal_note: "Target: 10% above {base} ({goal} km).",
@@ -1165,29 +1149,11 @@ const STRINGS = {
   trips_empty: "No runs this week yet.",
   trips_empty_connected: "No runs recorded this week.",
   trip_generic: "Run {n}",
-  strava_not_configured: "The Strava integration isn't set up yet (missing Client ID or Worker URL).",
-  strava_connected: "Connected to Strava{name}.",
-  strava_connected_as: " as {name}",
-  strava_login_cancelled: "Strava login was cancelled.",
-  strava_connecting: "Connecting to Strava…",
-  strava_login_error: "Error during Strava login: {msg}",
-  strava_fetching: "Fetching new runs from Strava…",
-  strava_fetching_all: "Checking all runs against Strava…",
-  strava_updated: "{n} run(s) updated from Strava.",
-  strava_removed: "{n} run(s) removed (no longer a run on Strava).",
-  strava_rate_limited: "Strava's request limit was reached. Try again in a few minutes.",
-  strava_details_loaded: "Heart rate and other details loaded for your runs.",
-  strava_full_confirm: "Check every run against Strava? Edits made on Strava are copied here, and runs deleted on Strava (or changed to another sport) are removed here too.",
-  strava_imported: "{n} new run{plural} imported from Strava.",
-  strava_none_new: "No new runs to fetch from Strava.",
-  strava_backfilled: "{n} existing run(s) got time and pace added.",
-  strava_disconnect_confirm: "Disconnect from Strava? Runs already imported won't be deleted.",
-  strava_error: "Error: {msg}",
   data_imported_at: "Data imported at {time}",
   data_import_error: "Could not import: {msg}",
   data_import_overwrite_confirm: "This will overwrite your current data in this browser. Continue?",
   clear_cache_confirm: "The app will reload and fetch the latest version. Your running data will not be deleted (only the display cache). Continue?",
-  charts_empty: "No data yet. Connect Strava in Settings."
+  charts_empty: "No data yet. Connect Garmin in Settings."
 };
 
 function t(key, vars){
@@ -1343,6 +1309,10 @@ function loadData(){
   }
   if(!Array.isArray(data.routes)) data.routes = [];
   if(!data.garmin) data.garmin = {importedIds: [], lastSuccessAt: null, lastSyncAt: null};
+  // The Strava connection has been removed: forget its login (runs stay).
+  if(data.strava.refreshToken || data.strava.accessToken){
+    data.strava.accessToken = data.strava.refreshToken = data.strava.expiresAt = null;
+  }
   return data;
 }
 let data = loadData();
@@ -1416,7 +1386,7 @@ function baselineShort(){
   return limitMode === "last" ? "last week" : "best of last 4 wks";
 }
 
-/* ---------- Weekly log (derived from Strava data) ---------- */
+/* ---------- Weekly log (derived from the stored runs) ---------- */
 function getLoggedWeekKeys(){
   return Object.keys(data.tripsByWeek)
     .filter(k => weekTripsTotal(k) !== null)
@@ -1454,7 +1424,7 @@ function renderLog(){
   const range = getWeekRange(); // chronological (oldest → newest)
 
   if(range.length === 0){
-    const emptyKey = data.strava.refreshToken ? "log_empty_connected" : "log_empty";
+    const emptyKey = haConfigured() ? "log_empty_connected" : "log_empty";
     list.innerHTML = `<div class="empty-state">${t(emptyKey)}</div>`;
     updateOverallStats();
     return;
@@ -1525,7 +1495,7 @@ function updateOverallStats(){
   document.getElementById("statAvgIncrease").textContent = avgIncrease === null ? "–" : formatPct(avgIncrease);
 }
 
-/* ---------- This week's runs (read-only, from Strava) ---------- */
+/* ---------- This week's runs (read-only, from Garmin or earlier Strava imports) ---------- */
 // The goal is always 10% more than the actual distance the week before –
 // never set manually – so it matches the 10% rule in the weekly log.
 function computedGoalFor(weekStart){
@@ -1546,7 +1516,7 @@ function renderTrips(){
   list.innerHTML = "";
 
   if(week.trips.length === 0){
-    const emptyKey = data.strava.refreshToken ? "trips_empty_connected" : "trips_empty";
+    const emptyKey = haConfigured() ? "trips_empty_connected" : "trips_empty";
     list.innerHTML = `<div class="empty-state">${t(emptyKey)}</div>`;
   } else {
     week.trips.forEach((trip, i) => {
@@ -2206,313 +2176,6 @@ paceMileField.addEventListener("input", () => {
   if(v !== null && !f.value.includes(":")) f.value = formatMMSS(v);
 }));
 
-/* ---------- Strava ---------- */
-function stravaRedirectUri(){
-  return location.origin + location.pathname;
-}
-function stravaStatusMsg(msg){
-  document.getElementById("stravaStatus").textContent = msg;
-}
-function stravaConfigured(){
-  return STRAVA_CLIENT_ID !== "REPLACE_ME" && STRAVA_WORKER_URL.indexOf("REPLACE_ME") === -1;
-}
-function renderStravaStatus(){
-  const connected = !!data.strava.refreshToken;
-  document.getElementById("stravaConnectBtn").style.display = connected ? "none" : "";
-  document.getElementById("stravaSyncBtn").style.display = connected ? "" : "none";
-  document.getElementById("stravaFullSyncBtn").style.display = connected ? "" : "none";
-  document.getElementById("stravaFullHint").style.display = connected ? "" : "none";
-  renderConnectCard();
-  renderSyncLine();
-  document.getElementById("stravaDisconnectBtn").style.display = connected ? "" : "none";
-  if(!stravaConfigured()){
-    stravaStatusMsg(t("strava_not_configured"));
-  } else if(connected){
-    const name = data.strava.athleteName ? t("strava_connected_as", {name: data.strava.athleteName}) : "";
-    stravaStatusMsg(t("strava_connected", {name}));
-  } else {
-    stravaStatusMsg("");
-  }
-}
-
-document.getElementById("stravaConnectBtn").addEventListener("click", () => {
-  if(!stravaConfigured()){
-    stravaStatusMsg(t("strava_not_configured"));
-    return;
-  }
-  const params = new URLSearchParams({
-    client_id: STRAVA_CLIENT_ID,
-    redirect_uri: stravaRedirectUri(),
-    response_type: "code",
-    approval_prompt: "auto",
-    scope: "activity:read_all,profile:read_all"
-  });
-  location.href = `https://www.strava.com/oauth/authorize?${params}`;
-});
-
-document.getElementById("stravaDisconnectBtn").addEventListener("click", () => {
-  if(!confirm(t("strava_disconnect_confirm"))) return;
-  data.strava.accessToken = null;
-  data.strava.refreshToken = null;
-  data.strava.expiresAt = null;
-  data.strava.athleteName = null;
-  saveData();
-  renderStravaStatus();
-});
-
-document.getElementById("stravaSyncBtn").addEventListener("click", () => syncStravaRuns());
-document.getElementById("stravaFullSyncBtn").addEventListener("click", () => {
-  if(confirm(t("strava_full_confirm"))) syncStravaRuns({full: true});
-});
-
-async function handleStravaRedirect(){
-  const params = new URLSearchParams(location.search);
-  if(params.has("auth_callback")) return; // Home Assistant login, handled below
-  const code = params.get("code");
-  const error = params.get("error");
-  if(!code && !error) return;
-  history.replaceState({}, "", stravaRedirectUri());
-  if(error){
-    stravaStatusMsg(t("strava_login_cancelled"));
-    return;
-  }
-  if(!stravaConfigured()){
-    stravaStatusMsg(t("strava_not_configured"));
-    return;
-  }
-  try{
-    stravaStatusMsg(t("strava_connecting"));
-    const res = await fetch(`${STRAVA_WORKER_URL}/exchange`, {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({code})
-    });
-    if(!res.ok) throw new Error(`server responded ${res.status}`);
-    const tok = await res.json();
-    if(!tok.access_token) throw new Error(tok.message || "no access token in response");
-    data.strava.accessToken = tok.access_token;
-    data.strava.refreshToken = tok.refresh_token;
-    data.strava.expiresAt = tok.expires_at;
-    data.strava.athleteName = tok.athlete ? `${tok.athlete.firstname} ${tok.athlete.lastname}` : null;
-    saveData();
-    renderStravaStatus();
-    await syncStravaRuns({full: true});
-  }catch(err){
-    stravaStatusMsg(t("strava_login_error", {msg: err.message}));
-  }
-}
-
-async function ensureStravaToken(){
-  if(!data.strava.refreshToken) return null;
-  const now = Math.floor(Date.now()/1000);
-  if(data.strava.accessToken && data.strava.expiresAt && data.strava.expiresAt > now + 60){
-    return data.strava.accessToken;
-  }
-  const res = await fetch(`${STRAVA_WORKER_URL}/refresh`, {
-    method: "POST",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({refresh_token: data.strava.refreshToken})
-  });
-  if(!res.ok) throw new Error(`refresh failed (${res.status})`);
-  const tok = await res.json();
-  if(!tok.access_token) throw new Error(tok.message || "no access token in response");
-  data.strava.accessToken = tok.access_token;
-  data.strava.refreshToken = tok.refresh_token;
-  data.strava.expiresAt = tok.expires_at;
-  saveData();
-  return data.strava.accessToken;
-}
-
-// Seconds since 1970 of the newest run we know about. Quick syncs ask Strava
-// only for activities after this (with a margin), instead of the whole history.
-function latestKnownRunEpoch(){
-  if(data.strava.latestStart) return data.strava.latestStart;
-  let maxDate = null;
-  Object.values(data.tripsByWeek).forEach(w => w.trips.forEach(tr => {
-    const d = tripDate(tr);
-    if(d && (!maxDate || d > maxDate)) maxDate = d;
-  }));
-  return maxDate ? Math.floor(Date.parse(maxDate + "T00:00:00Z") / 1000) : null;
-}
-// Runs can be uploaded late (watch synced the next day), so a quick sync also
-// looks a few days back. Runs already imported are skipped by their id.
-const QUICK_SYNC_LOOKBACK = 3*24*3600;
-
-let syncInProgress = null;
-// Only one sync at a time: a second call while one runs gets the same promise.
-function syncStravaRuns(opts = {}){
-  if(syncInProgress) return syncInProgress;
-  syncInProgress = doStravaSync(opts).finally(() => {
-    syncInProgress = null;
-    renderSyncLine();
-  });
-  renderSyncLine();
-  return syncInProgress;
-}
-
-async function fetchStravaActivities(token, after){
-  let page = 1, all = [];
-  while(true){
-    const params = new URLSearchParams({page, per_page: 100});
-    if(after) params.set("after", after);
-    const res = await fetch(`${STRAVA_WORKER_URL}/activities?${params}`, {
-      headers: {"Authorization": `Bearer ${token}`}
-    });
-    if(res.status === 429) throw new Error(t("strava_rate_limited"));
-    if(!res.ok) throw new Error(`could not fetch activities (${res.status})`);
-    const batch = await res.json();
-    if(!Array.isArray(batch)) throw new Error("unexpected answer from Strava");
-    all = all.concat(batch);
-    if(batch.length < 100) break;
-    page++;
-  }
-  return all;
-}
-
-// full: fetch the whole history instead of only recent activities.
-// reconcile (with full): also copy edits across and remove runs deleted on Strava.
-async function doStravaSync({full = false, reconcile = true} = {}){
-  if(!stravaConfigured()) return;
-  stravaStatusMsg(t(full ? "strava_fetching_all" : "strava_fetching"));
-  try{
-    const token = await ensureStravaToken();
-    if(!token) throw new Error("not connected to Strava yet");
-
-    const latest = latestKnownRunEpoch();
-    const after = (!full && latest) ? latest - QUICK_SYNC_LOOKBACK : null;
-    const allActivities = await fetchStravaActivities(token, after);
-    const runs = allActivities.filter(a => a.type === "Run" || a.sport_type === "Run" || a.sport_type === "TrailRun");
-    const runDate = run => (run.start_date_local || run.start_date).slice(0,10);
-    // Extra details kept per run, for heart rate, elevation and similar features
-    const runDetails = run => ({
-      name: run.name ?? null,
-      type: run.sport_type || run.type || null,
-      elapsed: typeof run.elapsed_time === "number" ? run.elapsed_time : null,
-      elev: typeof run.total_elevation_gain === "number" ? run.total_elevation_gain : null,
-      hr: typeof run.average_heartrate === "number" ? run.average_heartrate : null,
-      maxHr: typeof run.max_heartrate === "number" ? run.max_heartrate : null,
-      gear: run.gear_id || null
-    });
-    const runSeconds = run => typeof run.moving_time === "number" ? run.moving_time : null;
-
-    // Find an already imported run again: first by stored Strava id (runs
-    // imported after ids were added), otherwise by date+distance (older runs
-    // that don't have an id stored yet).
-    function findExistingTrip(run, dateLocal){
-      for(const key in data.tripsByWeek){
-        for(const trip of data.tripsByWeek[key].trips){
-          if(trip && typeof trip === "object" && trip.id === run.id) return trip;
-        }
-      }
-      const week = data.tripsByWeek[toMonday(dateLocal)];
-      if(!week) return null;
-      const km = (run.distance/1000).toFixed(2);
-      return week.trips.find(tr => tr && typeof tr === "object" && tr.date === dateLocal && tripValue(tr) === km) || null;
-    }
-
-    const newRunsByWeek = {};
-    let backfilled = 0;
-    runs.forEach(run => {
-      const dateLocal = runDate(run);
-      const seconds = runSeconds(run);
-
-      if(data.strava.importedIds.includes(run.id)){
-        const existing = findExistingTrip(run, dateLocal);
-        if(existing){
-          let changed = false;
-          if(existing.id == null){ existing.id = run.id; changed = true; }
-          if(existing.seconds == null && seconds != null){ existing.seconds = seconds; changed = true; }
-          if(changed) backfilled++;
-          Object.assign(existing, runDetails(run));
-        }
-        return;
-      }
-
-      // Already added from Garmin: link it to Strava instead of adding it twice.
-      const twin = findTwinRun(dateLocal, run.distance / 1000, trip => trip.garminId != null && trip.id == null);
-      if(twin){
-        twin.id = run.id;
-        data.strava.importedIds.push(run.id);
-        Object.assign(twin, runDetails(run));
-        return;
-      }
-
-      const weekStart = toMonday(dateLocal);
-      (newRunsByWeek[weekStart] = newRunsByWeek[weekStart] || []).push({run, dateLocal, seconds});
-    });
-
-    let imported = 0;
-    Object.entries(newRunsByWeek).forEach(([weekStart, entries]) => {
-      const week = ensureWeek(weekStart);
-      entries.sort((a,b) => a.dateLocal.localeCompare(b.dateLocal));
-      entries.forEach(({run, dateLocal, seconds}) => {
-        const km = run.distance / 1000;
-        week.trips.push({value: km.toFixed(2), date: dateLocal, seconds, id: run.id, ...runDetails(run)});
-        data.strava.importedIds.push(run.id);
-        imported++;
-      });
-    });
-
-    // A full re-sync also brings edits made on Strava across, and removes runs
-    // that are no longer runs on Strava (deleted, or changed to another sport).
-    // Only runs that came from Strava (they have an id) are touched.
-    let updated = 0, removed = 0;
-    if(full && reconcile){
-      const byId = new Map(runs.map(r => [r.id, r]));
-      Object.keys(data.tripsByWeek).forEach(weekKey => {
-        const week = data.tripsByWeek[weekKey];
-        week.trips = week.trips.filter(trip => {
-          if(!trip || typeof trip !== "object" || trip.id == null) return true;
-          const run = byId.get(trip.id);
-          // Gone from Strava but still on Garmin: keep it, just unlink Strava.
-          if(!run && trip.garminId != null){ delete trip.id; return true; }
-          if(!run){ removed++; return false; }
-          Object.assign(trip, runDetails(run));
-          const value = (run.distance/1000).toFixed(2), date = runDate(run), seconds = runSeconds(run);
-          if(trip.value !== value || trip.date !== date || trip.seconds !== seconds){
-            trip.value = value; trip.seconds = seconds;
-            updated++;
-            if(trip.date !== date){
-              trip.date = date;
-              if(toMonday(date) !== weekKey){
-                ensureWeek(toMonday(date)).trips.push(trip);
-                return false;
-              }
-            }
-          }
-          return true;
-        });
-      });
-      Object.values(data.tripsByWeek).forEach(w => w.trips.sort((a,b) => (tripDate(a) || "").localeCompare(tripDate(b) || "")));
-      const stillThere = new Set(Object.values(data.tripsByWeek).flatMap(w => w.trips.map(tr => tr && tr.id)).filter(id => id != null));
-      data.strava.importedIds = data.strava.importedIds.filter(id => stillThere.has(id) || byId.has(id));
-    }
-
-    const newest = runs.reduce((m, r) => Math.max(m, Math.floor(Date.parse(r.start_date) / 1000) || 0), 0);
-    if(newest && newest > (data.strava.latestStart || 0)) data.strava.latestStart = newest;
-    if(full) data.strava.latestStart = newest || null;
-    if(full) data.strava.detailsVersion = RUN_DETAILS_VERSION;
-    data.strava.lastSuccessAt = Date.now();
-
-    saveData();
-    renderAll();
-    renderStravaStatus();
-    const msgParts = [];
-    if(imported > 0) msgParts.push(t("strava_imported", {n: imported, plural: imported === 1 ? "" : "s"}));
-    if(backfilled > 0) msgParts.push(t("strava_backfilled", {n: backfilled}));
-    if(updated > 0) msgParts.push(t("strava_updated", {n: updated}));
-    if(full && !reconcile && !imported && !updated) msgParts.push(t("strava_details_loaded"));
-    if(removed > 0) msgParts.push(t("strava_removed", {n: removed}));
-    const msg = msgParts.length ? msgParts.join(" ") : t("strava_none_new");
-    stravaStatusMsg(msg);
-    updateGear(token).catch(() => {});
-    if(imported > 0) syncFlash = t("strava_imported", {n: imported, plural: imported === 1 ? "" : "s"});
-  }catch(err){
-    stravaStatusMsg(t("strava_error", {msg: err.message}));
-    syncError = err.message;
-  }
-}
-
 /* ---------- Garmin via Home Assistant ----------
    Runs come from the Garmin Connect integration in the user's Home Assistant
    (as in the food diary app). The app talks to Home Assistant over its
@@ -2521,8 +2184,7 @@ async function doStravaSync({full = false, reconcile = true} = {}){
    activities in sensor.*garmin_connect_last_activities; if the app hasn't
    synced for a while, older activities are taken from that sensor's history
    (Home Assistant keeps about 10 days by default). Garmin runs are stored
-   with `garminId` (not `id`, which is Strava's), so Strava's full re-sync
-   never removes them. */
+   with `garminId`; `id` is kept on runs imported from Strava in the past. */
 const HA_WS_LIB = "https://cdn.jsdelivr.net/npm/home-assistant-js-websocket@9/+esm";
 const HA_KEYS = {tokens: "re.ha.tokens", llt: "re.ha.llt", url: "re.ha.url"};
 const haStore = {
@@ -2661,6 +2323,7 @@ async function doGarminSync(){
     const states = await conn.sendMessagePromise({type: "get_states"});
     const sensor = states.find(x => /garmin_connect_last_activities$/.test(x.entity_id));
     if(!sensor) throw new Error("No Garmin Connect activities found in Home Assistant.");
+    data.garmin.gear = garminGearFrom(states);
     let activities = (sensor.attributes && sensor.attributes.last_activities) || [];
 
     // Not synced for a while: also look through the sensor's history, so runs
@@ -2721,21 +2384,16 @@ async function doGarminSync(){
   }
 }
 
-// Every source that is connected (Garmin and/or Strava).
-function syncAllRuns(){
-  const jobs = [];
-  if(haConfigured()) jobs.push(syncGarminRuns());
-  if(stravaConnected()) jobs.push(syncStravaRuns());
-  return Promise.all(jobs);
-}
+function syncAllRuns(){ return haConfigured() ? syncGarminRuns() : Promise.resolve(); }
+// Sync automatically whenever the app is opened or brought back to the
+// front; at most once a minute, to avoid repeats when switching apps.
+const AUTO_SYNC_MIN_INTERVAL = 60*1000;
 async function autoSyncIfDue(){
-  if(!navigator.onLine) return;
-  if(haConfigured() && Date.now() - (data.garmin.lastSyncAt || 0) >= AUTO_SYNC_MIN_INTERVAL){
-    data.garmin.lastSyncAt = Date.now();
-    saveData();
-    syncGarminRuns();
-  }
-  autoSyncStravaIfDue();
+  if(!navigator.onLine || !haConfigured()) return;
+  if(Date.now() - (data.garmin.lastSyncAt || 0) < AUTO_SYNC_MIN_INTERVAL) return;
+  data.garmin.lastSyncAt = Date.now();
+  saveData();
+  syncGarminRuns();
 }
 
 /* ---------- Sync status on the Log page ---------- */
@@ -2748,16 +2406,15 @@ function timeAgo(ms){
   if(s < 24*3600) return `${Math.round(s/3600)} h ago`;
   return formatDayMonth(toDateStr(new Date(ms)));
 }
-function stravaConnected(){ return !!data.strava.refreshToken && stravaConfigured(); }
-function anySourceConnected(){ return stravaConnected() || haConfigured(); }
+function anySourceConnected(){ return haConfigured(); }
 function renderSyncLine(){
   const row = document.getElementById("syncRow");
   row.hidden = !anySourceConnected();
   if(row.hidden) return;
   const text = document.getElementById("syncText");
-  const syncing = !!syncInProgress || !!garminSyncInProgress;
-  const source = haConfigured() ? "Garmin" : "Strava";
-  const lastOk = haConfigured() ? data.garmin.lastSuccessAt : data.strava.lastSuccessAt;
+  const syncing = !!garminSyncInProgress;
+  const source = "Garmin";
+  const lastOk = data.garmin.lastSuccessAt;
   row.classList.toggle("syncing", syncing);
   document.getElementById("syncNowBtn").disabled = syncing;
   if(!navigator.onLine) text.textContent = "Offline · will sync when you're back online";
@@ -2776,7 +2433,7 @@ document.getElementById("syncNowBtn").addEventListener("click", () => syncAllRun
   let start = null, pull = 0;
   const reset = () => { start = null; pull = 0; ind.style.transform = ""; ind.style.opacity = ""; ind.classList.remove("ready"); };
   page.addEventListener("touchstart", e => {
-    if(page.scrollTop > 0 || syncInProgress || garminSyncInProgress || !anySourceConnected()) return;
+    if(page.scrollTop > 0 || garminSyncInProgress || !anySourceConnected()) return;
     start = {x: e.touches[0].clientX, y: e.touches[0].clientY, decided: false};
   }, {passive: true});
   page.addEventListener("touchmove", e => {
@@ -2836,7 +2493,7 @@ document.getElementById("importFile").addEventListener("change", e => {
       saveData();
       viewedWeekStart = CURRENT_WEEK_START;
       renderAll();
-      renderStravaStatus();
+      renderGarminStatus();
       renderSavedRoutes();
       document.getElementById("importStatus").textContent =
         t("data_imported_at", {time: new Date().toLocaleTimeString()});
@@ -4507,91 +4164,73 @@ function openRunSheet(trip){
     box.appendChild(el);
   }
   if(stats.length === 0 && !shoe) box.innerHTML = `<div class="stat wide"><div class="value" style="font-size:.9rem;font-weight:500;white-space:normal;color:var(--muted)">No further details for this run.</div></div>`;
+  // Garmin runs link to Garmin Connect; runs imported from Strava in the past
+  // still link to their Strava page.
   const link = document.getElementById("runStravaLink");
-  link.hidden = trip.id == null;
-  if(trip.id != null) link.href = `https://www.strava.com/activities/${encodeURIComponent(trip.id)}`;
+  link.hidden = trip.garminId == null && trip.id == null;
+  if(trip.garminId != null){
+    link.href = `https://connect.garmin.com/modern/activity/${encodeURIComponent(trip.garminId)}`;
+    link.textContent = "View on Garmin Connect";
+  }else if(trip.id != null){
+    link.href = `https://www.strava.com/activities/${encodeURIComponent(trip.id)}`;
+    link.textContent = "View on Strava";
+  }
   openSheet("runSheet");
 }
 
-/* ---------- Shoes ---------- */
-// Shoe names and Strava's own total distance come from the worker's /gear route.
-// The distance per shoe falls back to the runs stored here if names can't be fetched.
+/* ---------- Shoes ----------
+   From the gear sensors of the Garmin Connect integration (one per shoe, with
+   total distance, Garmin's own replacement distance and active/retired),
+   read on each Garmin sync. Shoe names of runs imported from Strava in the
+   past are still shown from what was saved then. */
 const SHOE_LIMIT_KEY = "lobeokonomi-shoe-limit";
 let shoeLimit = parseInt(localStorage.getItem(SHOE_LIMIT_KEY) || "700", 10);
-const GEAR_REFRESH_MS = 12*3600*1000;
 function gearName(id){
-  const g = data.strava.gear && data.strava.gear[id];
+  const g = data.strava && data.strava.gear && data.strava.gear[id];
   return g && g.name ? g.name : null;
 }
-async function updateGear(token, force = false){
-  const ids = new Set();
-  Object.values(data.tripsByWeek).forEach(w => w.trips.forEach(tr => { if(tr && tr.gear) ids.add(tr.gear); }));
-  if(ids.size === 0 || !token || !navigator.onLine) return;
-  data.strava.gear = data.strava.gear || {};
-  const now = Date.now();
-  // A new app version may come with an updated worker: try again straight away
-  if(data.strava.gearCheckedVersion !== APP_VERSION){ data.strava.gearBlockedUntil = 0; data.strava.gearCheckedVersion = APP_VERSION; }
-  if(!force && (data.strava.gearBlockedUntil || 0) > now) return;
-  let changed = false;
-  for(const id of ids){
-    const known = data.strava.gear[id];
-    if(!force && known && now - (known.fetchedAt || 0) < GEAR_REFRESH_MS) continue;
-    const res = await fetch(`${STRAVA_WORKER_URL}/gear?id=${encodeURIComponent(id)}`, {headers: {"Authorization": `Bearer ${token}`}});
-    let body = null;
-    try{ body = await res.json(); }catch(e){}
-    if(res.status === 404 && body && body.message === "not found"){
-      // The worker doesn't have the /gear route yet
-      data.strava.gearStatus = "worker"; data.strava.gearBlockedUntil = now + 3600*1000; changed = true; break;
-    }
-    if(res.status === 401 || res.status === 403){
-      data.strava.gearStatus = "scope"; data.strava.gearBlockedUntil = now + 3600*1000; changed = true; break;
-    }
-    if(res.status === 429) break;
-    if(!res.ok || !body){ continue; }
-    const name = body.nickname || body.name || [body.brand_name, body.model_name].filter(Boolean).join(" ") || "Shoe";
-    data.strava.gear[id] = {name, km: typeof body.distance === "number" ? body.distance / 1000 : null, retired: !!body.retired, fetchedAt: now};
-    data.strava.gearStatus = "ok";
-    data.strava.gearBlockedUntil = 0;
-    changed = true;
-  }
-  if(changed){ saveData(); renderShoes(); }
+// Gear from Home Assistant states (sensors that carry a gear_uuid).
+function garminGearFrom(states){
+  return states.filter(x => /garmin_connect/.test(x.entity_id) && x.attributes && x.attributes.gear_uuid).map(x => {
+    const a = x.attributes, m = parseFloat(x.state);
+    return {
+      uuid: a.gear_uuid,
+      name: a.custom_make_model || [a.gear_make_name, a.gear_model_name].filter(Boolean).join(" ") || "Shoe",
+      km: Number.isFinite(m) ? m / 1000 : null,
+      maxKm: a.maximum_meters > 0 ? a.maximum_meters / 1000 : null,
+      runs: typeof a.total_activities === "number" ? a.total_activities : null,
+      retired: a.gear_status_name === "retired",
+      running: Array.isArray(a.default_for_activity) && a.default_for_activity.includes("running"),
+      since: a.date_begin || null
+    };
+  });
 }
 function renderShoes(){
   const card = document.getElementById("shoesCard");
-  const per = {};
-  Object.values(data.tripsByWeek).forEach(w => w.trips.forEach(tr => {
-    if(!tr || !tr.gear) return;
-    const p = per[tr.gear] = per[tr.gear] || {km: 0, runs: 0, last: ""};
-    p.km += parseDecimal(tripValue(tr)) || 0;
-    p.runs++;
-    const d = tripDate(tr) || "";
-    if(d > p.last) p.last = d;
-  }));
-  const gear = data.strava.gear || {};
-  const ids = Object.keys(per).filter(id => !(gear[id] && gear[id].retired)).sort((a,b) => per[b].last.localeCompare(per[a].last));
-  card.hidden = ids.length === 0;
+  const shoes = ((data.garmin && data.garmin.gear) || []).filter(g => !g.retired && g.km != null)
+    .sort((a, b) => (b.running - a.running) || (b.km - a.km));
+  card.hidden = shoes.length === 0;
   if(card.hidden) return;
   const list = document.getElementById("shoesList");
   list.innerHTML = "";
-  ids.forEach((id, n) => {
-    const p = per[id], g = gear[id];
-    const km = g && typeof g.km === "number" ? g.km : p.km;
-    const frac = km / shoeLimit;
+  shoes.forEach(g => {
+    const limit = g.maxKm || shoeLimit;
+    const frac = g.km / limit;
     const color = frac >= 1 ? cssVar("--danger") : frac >= 0.85 ? cssVar("--warn") : cssVar("--accent-2");
-    const status = frac >= 1 ? " · time to replace" : frac >= 0.85 ? ` · about ${formatKm(shoeLimit - km, 0)} km left` : "";
+    const status = frac >= 1 ? " · time to replace" : frac >= 0.85 ? ` · about ${formatKm(limit - g.km, 0)} km left` : "";
+    const sub = [g.running ? "Default for running" : null, g.runs != null ? `${g.runs} activit${g.runs === 1 ? "y" : "ies"}` : null,
+                 g.maxKm ? `replace at ${formatKm(g.maxKm, 0)} km` : null].filter(Boolean).join(" · ");
     const el = document.createElement("div");
     el.className = "shoe";
-    el.innerHTML = `<div class="shoe-top"><span class="shoe-name"></span><span class="shoe-km">${formatKm(km, 0)} km</span></div>
-      <div class="shoe-sub">${p.runs} run${p.runs === 1 ? "" : "s"}${p.last ? " · last " + formatDayMonth(p.last) : ""}<span style="color:${color};font-weight:600">${status}</span></div>
+    el.innerHTML = `<div class="shoe-top"><span class="shoe-name"></span><span class="shoe-km">${formatKm(g.km, 0)} km</span></div>
+      <div class="shoe-sub"><span class="shoe-subtext"></span><span style="color:${color};font-weight:600">${status}</span></div>
       <div class="shoe-bar"><i style="width:${Math.min(100, frac*100).toFixed(1)}%;background:${color}"></i></div>`;
-    el.querySelector(".shoe-name").textContent = g && g.name ? g.name : `Shoe ${n + 1}`;
+    el.querySelector(".shoe-name").textContent = g.name;
+    el.querySelector(".shoe-subtext").textContent = sub;
     list.appendChild(el);
   });
-  const hint = document.getElementById("shoesHint");
-  hint.textContent =
-    data.strava.gearStatus === "worker" ? "Shoe names need the updated Strava worker. Distances are counted from your runs here." :
-    data.strava.gearStatus === "scope" ? "To show shoe names, disconnect and connect Strava again in Settings. Distances are counted from your runs here." :
-    "";
+  document.getElementById("shoesHint").textContent = shoes.some(g => !g.maxKm)
+    ? "Shoes without a replacement distance in Garmin Connect use the one chosen here." : "";
 }
 document.getElementById("shoeLimit").value = String(shoeLimit);
 document.getElementById("shoeLimit").addEventListener("change", e => {
@@ -4602,7 +4241,7 @@ document.getElementById("shoeLimit").addEventListener("change", e => {
 
 /* ---------- Connect prompt and offline state ---------- */
 function renderConnectCard(){
-  document.getElementById("connectCard").hidden = anySourceConnected() || !stravaConfigured();
+  document.getElementById("connectCard").hidden = anySourceConnected();
 }
 document.getElementById("connectCardBtn").addEventListener("click", () => openSheet("settingsSheet"));
 function renderOnlineState(){
@@ -4628,33 +4267,10 @@ applyPageOrder();
 updatePageChrome();
 renderPageOrderList();
 renderAll();
-renderStravaStatus();
 renderGarminStatus();
 renderOnlineState();
 document.getElementById("versionFooter").textContent = `Version ${APP_VERSION}`;
 
-// Sync with Strava automatically whenever the app is opened or brought back
-// to the front. Quick syncs are a single small request, so once a minute is
-// fine; the limit just avoids repeats when switching apps back and forth.
-const AUTO_SYNC_MIN_INTERVAL = 60*1000;
-const RUN_DETAILS_VERSION = 2;
-async function autoSyncStravaIfDue(){
-  if(!data.strava.refreshToken || !navigator.onLine) return;
-  // Runs imported before heart rate etc. were stored: fetch the whole history
-  // once to fill those in. It only adds details and new runs, never removes.
-  if((data.strava.detailsVersion || 0) < RUN_DETAILS_VERSION && !syncInProgress){
-    data.strava.lastSyncAt = Date.now();
-    saveData();
-    await syncStravaRuns({full: true, reconcile: false});
-    return;
-  }
-  const now = Date.now();
-  const last = data.strava.lastSyncAt || 0;
-  if(now - last < AUTO_SYNC_MIN_INTERVAL) return;
-  data.strava.lastSyncAt = now;
-  saveData();
-  await syncStravaRuns();
-}
 document.addEventListener("visibilitychange", () => {
   if(document.visibilityState === "visible"){ autoSyncIfDue(); renderSyncLine(); }
 });
@@ -4663,7 +4279,7 @@ document.addEventListener("visibilitychange", () => {
 setInterval(() => {
   if(document.visibilityState !== "visible") return;
   renderSyncLine();
-  if(Date.now() - Math.max(data.strava.lastSyncAt || 0, data.garmin.lastSyncAt || 0) >= 5*60*1000) autoSyncIfDue();
+  if(Date.now() - (data.garmin.lastSyncAt || 0) >= 5*60*1000) autoSyncIfDue();
 }, 30*1000);
 
 // Remove the cache-bust parameter left by "Clear cache & reload", so the
@@ -4674,11 +4290,8 @@ if(new URLSearchParams(location.search).has("v")){
   history.replaceState({}, "", cleanUrl.toString());
 }
 
-const cameFromHaLogin = new URLSearchParams(location.search).has("auth_callback");
-const cameFromStravaRedirect = !cameFromHaLogin && (new URLSearchParams(location.search).has("code") || new URLSearchParams(location.search).has("error"));
-handleStravaRedirect();
-if(cameFromHaLogin) finishHaLogin();
-else if(!cameFromStravaRedirect) autoSyncIfDue();
+if(new URLSearchParams(location.search).has("auth_callback")) finishHaLogin();
+else autoSyncIfDue();
 
 if("serviceWorker" in navigator){
   // When a new service worker takes over (because the new version called
