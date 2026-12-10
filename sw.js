@@ -1,4 +1,4 @@
-const CACHE_NAME = "running-economy-cache-v28";
+const CACHE_NAME = "running-economy-cache-v29";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -32,7 +32,9 @@ self.addEventListener("activate", (event) => {
 // hundred ms on a cache hit.
 // Map tiles and route lookups are fetched straight from the network and never
 // stored, so the offline cache doesn't fill up with map data.
-const NO_CACHE_HOSTS = ["tile.openstreetmap.org", "routing.openstreetmap.de", "tiles.openfreemap.org"];
+// The Strava worker's answers are personal and must always be fresh, so they
+// go straight to the network too.
+const NO_CACHE_HOSTS = ["tile.openstreetmap.org", "routing.openstreetmap.de", "tiles.openfreemap.org", "workers.dev"];
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;

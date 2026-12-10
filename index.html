@@ -1135,7 +1135,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-10.5";
+const APP_VERSION = "2026-12-10.6";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -2291,7 +2291,7 @@ async function handleStravaRedirect(){
   }
   try{
     stravaStatusMsg(t("strava_connecting"));
-    const res = await fetch(`${STRAVA_WORKER_URL}/exchange`, {
+    const res = await fetchWithTimeout(`${STRAVA_WORKER_URL}/exchange`, {
       method: "POST",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({code})
@@ -2317,7 +2317,7 @@ async function ensureStravaToken(){
   if(data.strava.accessToken && data.strava.expiresAt && data.strava.expiresAt > now + 60){
     return data.strava.accessToken;
   }
-  const res = await fetch(`${STRAVA_WORKER_URL}/refresh`, {
+  const res = await fetchWithTimeout(`${STRAVA_WORKER_URL}/refresh`, {
     method: "POST",
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify({refresh_token: data.strava.refreshToken})
@@ -2347,14 +2347,38 @@ function latestKnownRunEpoch(){
 // looks a few days back. Runs already imported are skipped by their id.
 const QUICK_SYNC_LOOKBACK = 3*24*3600;
 
-let syncInProgress = null;
-// Only one sync at a time: a second call while one runs gets the same promise.
+// A request that gets no answer must never hang the app: give up after
+// `ms` and report it as an error instead.
+async function fetchWithTimeout(url, opts = {}, ms = 20000){
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try{
+    return await fetch(url, {...opts, signal: ctrl.signal});
+  }catch(e){
+    if(e.name === "AbortError") throw new Error("no answer within " + Math.round(ms/1000) + " s");
+    throw e;
+  }finally{
+    clearTimeout(timer);
+  }
+}
+// Gives up on a promise (e.g. a Home Assistant request) that takes too long.
+function withTimeout(promise, ms, what){
+  let timer;
+  return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${what}: no answer within ${Math.round(ms/1000)} s`)), ms); })])
+    .finally(() => clearTimeout(timer));
+}
+
+let syncInProgress = null, syncStartedAt = 0;
+const SYNC_STUCK_MS = 3*60*1000;
+// Only one sync at a time: a second call while one runs gets the same promise,
+// unless that one has been stuck for minutes, then a fresh sync starts.
 function syncStravaRuns(opts = {}){
-  if(syncInProgress) return syncInProgress;
-  syncInProgress = doStravaSync(opts).finally(() => {
-    syncInProgress = null;
-    renderSyncLine();
+  if(syncInProgress && Date.now() - syncStartedAt < SYNC_STUCK_MS) return syncInProgress;
+  syncStartedAt = Date.now();
+  const mine = doStravaSync(opts).finally(() => {
+    if(syncInProgress === mine){ syncInProgress = null; renderSyncLine(); }
   });
+  syncInProgress = mine;
   renderSyncLine();
   return syncInProgress;
 }
@@ -2364,9 +2388,10 @@ async function fetchStravaActivities(token, after){
   while(true){
     const params = new URLSearchParams({page, per_page: 100});
     if(after) params.set("after", after);
-    const res = await fetch(`${STRAVA_WORKER_URL}/activities?${params}`, {
+    if(page > 1) stravaStatusMsg(`${t(after ? "strava_fetching" : "strava_fetching_all")} (${all.length} activities so far)`);
+    const res = await fetchWithTimeout(`${STRAVA_WORKER_URL}/activities?${params}`, {
       headers: {"Authorization": `Bearer ${token}`}
-    });
+    }, 30000);
     if(res.status === 429) throw new Error(t("strava_rate_limited"));
     if(!res.ok) throw new Error(`could not fetch activities (${res.status})`);
     const batch = await res.json();
@@ -2652,12 +2677,14 @@ function findTwinRun(date, km, accept){
 const isGarminRun = a => /run/i.test(a.activityType || "");
 function localDateOf(iso){ return toDateStr(new Date(iso)); }
 
+let garminSyncStartedAt = 0;
 function syncGarminRuns(){
-  if(garminSyncInProgress) return garminSyncInProgress;
-  garminSyncInProgress = doGarminSync().finally(() => {
-    garminSyncInProgress = null;
-    renderSyncLine();
+  if(garminSyncInProgress && Date.now() - garminSyncStartedAt < SYNC_STUCK_MS) return garminSyncInProgress;
+  garminSyncStartedAt = Date.now();
+  const mine = doGarminSync().finally(() => {
+    if(garminSyncInProgress === mine){ garminSyncInProgress = null; renderSyncLine(); }
   });
+  garminSyncInProgress = mine;
   renderSyncLine();
   return garminSyncInProgress;
 }
@@ -2666,8 +2693,8 @@ async function doGarminSync(){
   if(!haConfigured()) return;
   garminStatusMsg("Fetching new runs from Garmin…");
   try{
-    const conn = await haConnect();
-    const states = await conn.sendMessagePromise({type: "get_states"});
+    const conn = await withTimeout(haConnect(), 30000, "Home Assistant");
+    const states = await withTimeout(conn.sendMessagePromise({type: "get_states"}), 30000, "Home Assistant");
     const sensor = states.find(x => /garmin_connect_last_activities$/.test(x.entity_id));
     if(!sensor) throw new Error("No Garmin Connect activities found in Home Assistant.");
     let activities = (sensor.attributes && sensor.attributes.last_activities) || [];
@@ -2678,10 +2705,10 @@ async function doGarminSync(){
     if(Date.now() - lastOk > 2*24*3600*1000){
       try{
         const from = Math.max(lastOk - 24*3600*1000, Date.now() - 30*24*3600*1000);
-        const hist = await conn.sendMessagePromise({
+        const hist = await withTimeout(conn.sendMessagePromise({
           type: "history/history_during_period", start_time: new Date(from).toISOString(),
           entity_ids: [sensor.entity_id], minimal_response: false, no_attributes: false, significant_changes_only: false
-        });
+        }), 30000, "Home Assistant history");
         (hist[sensor.entity_id] || []).forEach(row => {
           const list = row.a && row.a.last_activities;
           if(Array.isArray(list)) activities = activities.concat(list);
@@ -4699,7 +4726,9 @@ async function updateGear(token, force = false){
   for(const id of ids){
     const known = data.strava.gear[id];
     if(!force && known && now - (known.fetchedAt || 0) < GEAR_REFRESH_MS) continue;
-    const res = await fetch(`${STRAVA_WORKER_URL}/gear?id=${encodeURIComponent(id)}`, {headers: {"Authorization": `Bearer ${token}`}});
+    let res;
+    try{ res = await fetchWithTimeout(`${STRAVA_WORKER_URL}/gear?id=${encodeURIComponent(id)}`, {headers: {"Authorization": `Bearer ${token}`}}); }
+    catch(e){ break; }
     let body = null;
     try{ body = await res.json(); }catch(e){}
     if(res.status === 404 && body && body.message === "not found"){
