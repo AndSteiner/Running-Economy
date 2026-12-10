@@ -957,6 +957,15 @@
         <button class="btn danger small" id="haDisconnectBtn">Disconnect</button>
       </div>
       <p class="hint" id="garminStatus"></p>
+      <div class="csv-import">
+        <div class="field-label" style="margin-top:14px;">Older runs</div>
+        <p class="sub" style="margin:4px 0 0;">On connect.garmin.com open Activities, filter on running, scroll until all the runs you want are listed, and choose Export CSV. Then pick the file here. Runs already in the app are skipped.</p>
+        <div class="actions-row">
+          <button class="btn secondary small" id="garminCsvBtn">Import Garmin CSV</button>
+          <input type="file" id="garminCsvFile" accept=".csv,text/csv" style="display:none;">
+        </div>
+        <p class="hint" id="garminCsvStatus"></p>
+      </div>
     </div>
 
     <div class="group-label">Appearance</div>
@@ -1113,7 +1122,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-10.2";
+const APP_VERSION = "2026-12-10.3";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -2395,6 +2404,159 @@ async function autoSyncIfDue(){
   saveData();
   syncGarminRuns();
 }
+
+/* ---------- Import from a Garmin Connect CSV export ----------
+   On connect.garmin.com: Activities → (filter on running, scroll so every
+   wanted run is listed) → Export CSV. The file's column names and number
+   format follow the Garmin language setting (e.g. "Distance"/"Afstand",
+   10.02/10,02), so columns are found by name in English, Danish and German,
+   and the decimal mark is worked out from the distance column. Runs already
+   in the log (same day, about the same distance) are skipped. The CSV has no
+   activity id, so a later Garmin sync links its run to the imported one. */
+function parseCsv(text){
+  text = text.replace(/^﻿/, "");
+  const firstLine = text.split(/\r?\n/, 1)[0];
+  const sep = (firstLine.match(/;/g) || []).length > (firstLine.match(/,/g) || []).length ? ";" : ",";
+  const rows = [];
+  let row = [], field = "", quoted = false;
+  for(let i = 0; i < text.length; i++){
+    const c = text[i];
+    if(quoted){
+      if(c === '"'){ if(text[i+1] === '"'){ field += '"'; i++; } else quoted = false; }
+      else field += c;
+    }else if(c === '"') quoted = true;
+    else if(c === sep){ row.push(field); field = ""; }
+    else if(c === "\n" || c === "\r"){
+      if(c === "\r" && text[i+1] === "\n") i++;
+      row.push(field); field = "";
+      if(row.some(v => v.trim() !== "")) rows.push(row);
+      row = [];
+    }else field += c;
+  }
+  row.push(field);
+  if(row.some(v => v.trim() !== "")) rows.push(row);
+  return rows;
+}
+
+const CSV_COLUMNS = {
+  type: /^(activity type|aktivitetstype|aktivitätstyp)$/,
+  date: /^(date|dato|datum)$/,
+  title: /^(title|titel|navn)$/,
+  distance: /^(distance|afstand|distanz|strækning)(\s*\(.*\))?$/,
+  time: /^(time|tid|zeit)$/,
+  moving: /^(moving time|bevægelsestid|tid i bevægelse|bewegungszeit)$/,
+  elapsed: /^(elapsed time|forløbet tid|samlet tid|verstrichene zeit|gesamtzeit)$/,
+  hr: /^(avg hr|average hr|gns\.? ?puls|gennemsnitlig puls|ø herzfrequenz|durchschnittliche herzfrequenz)$/,
+  maxHr: /^(max hr|maks\.? ?puls|maksimal puls|maximale herzfrequenz|max\. herzfrequenz)$/,
+  ascent: /^(total ascent|samlet stigning|stigning i alt|anstieg gesamt|gesamtanstieg)$/
+};
+function csvColumnIndex(header){
+  const idx = {};
+  header.forEach((h, i) => {
+    const name = h.trim().toLowerCase().replace(/\s+/g, " ").replace(/®/g, "");
+    for(const [key, re] of Object.entries(CSV_COLUMNS)) if(idx[key] === undefined && re.test(name)) idx[key] = i;
+  });
+  return idx;
+}
+// "10.02", "10,02", "1,234.5", "1.234,5", "--" → number or null
+function csvNumber(v, decimalComma){
+  v = (v || "").trim().replace(/\s/g, "");
+  if(!v || /^-+$/.test(v)) return null;
+  v = decimalComma ? v.replace(/\./g, "").replace(",", ".") : v.replace(/,/g, "");
+  const n = parseFloat(v);
+  return Number.isFinite(n) ? n : null;
+}
+// "01:02:03", "1:02:03.4", "52:13" → seconds
+function csvSeconds(v){
+  v = (v || "").trim();
+  if(!v || /^-+$/.test(v)) return null;
+  const parts = v.replace(",", ".").split(":").map(Number);
+  if(parts.some(n => !Number.isFinite(n))) return null;
+  const sec = parts.reduce((acc, n) => acc * 60 + n, 0);
+  return sec > 0 ? Math.round(sec) : null;
+}
+// "2026-11-30 10:19:00", "30-11-2026 10:19", "30.11.2026" → "2026-11-30"
+function csvDate(v){
+  v = (v || "").trim();
+  let m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if(m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+  m = v.match(/^(\d{1,2})[.\-\/](\d{1,2})[.\-\/](\d{4})/);
+  if(m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  return null;
+}
+
+// Reads the runs in a Garmin CSV. Returns {runs, skippedOther} or throws.
+function garminCsvRuns(text){
+  const rows = parseCsv(text);
+  if(rows.length < 2) throw new Error("The file has no activities.");
+  const idx = csvColumnIndex(rows[0]);
+  if(idx.date === undefined || idx.distance === undefined) throw new Error("This doesn't look like a Garmin Connect activities export (no Date or Distance column).");
+  const body = rows.slice(1);
+  // Decimal comma if distances use "," and never "." as the decimal mark.
+  const dists = body.map(r => (r[idx.distance] || "").trim()).filter(v => /\d/.test(v));
+  const decimalComma = dists.some(v => /,\d{1,2}$/.test(v)) && !dists.some(v => /\.\d{1,2}$/.test(v));
+  const runs = [];
+  let skippedOther = 0;
+  body.forEach(r => {
+    const type = idx.type !== undefined ? (r[idx.type] || "") : "running";
+    if(!/run|løb|lauf/i.test(type)){ skippedOther++; return; }
+    const date = csvDate(r[idx.date]);
+    const km = csvNumber(r[idx.distance], decimalComma);
+    if(!date || !(km > 0)) return;
+    const moving = idx.moving !== undefined ? csvSeconds(r[idx.moving]) : null;
+    const time = idx.time !== undefined ? csvSeconds(r[idx.time]) : null;
+    const elapsed = idx.elapsed !== undefined ? csvSeconds(r[idx.elapsed]) : null;
+    const hr = idx.hr !== undefined ? csvNumber(r[idx.hr], decimalComma) : null;
+    const maxHr = idx.maxHr !== undefined ? csvNumber(r[idx.maxHr], decimalComma) : null;
+    const elev = idx.ascent !== undefined ? csvNumber(r[idx.ascent], decimalComma) : null;
+    runs.push({
+      value: km.toFixed(2), date, seconds: moving || time || null,
+      name: idx.title !== undefined ? (r[idx.title] || "").trim() || null : null,
+      type: "Run", elapsed: elapsed || time || null,
+      elev: elev != null ? elev : null, hr: hr > 0 ? hr : null, maxHr: maxHr > 0 ? maxHr : null,
+      source: "garmin-csv"
+    });
+  });
+  return {runs, skippedOther};
+}
+
+document.getElementById("garminCsvBtn").addEventListener("click", () => document.getElementById("garminCsvFile").click());
+document.getElementById("garminCsvFile").addEventListener("change", async e => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if(!file) return;
+  const status = document.getElementById("garminCsvStatus");
+  try{
+    const {runs, skippedOther} = garminCsvRuns(await file.text());
+    if(!runs.length){ status.textContent = "No runs found in the file."; return; }
+    const fresh = [], seen = [];
+    runs.forEach(run => {
+      const km = parseFloat(run.value);
+      const dupInFile = seen.some(x => x.date === run.date && Math.abs(parseFloat(x.value) - km) <= Math.max(0.05, km * 0.02));
+      seen.push(run);
+      if(dupInFile || findTwinRun(run.date, km, () => true)) return;
+      fresh.push(run);
+    });
+    const dates = runs.map(r => r.date).sort();
+    const span = `${formatDayMonth(dates[0], true)} – ${formatDayMonth(dates[dates.length-1], true)}`;
+    if(!fresh.length){
+      status.textContent = `All ${runs.length} runs in the file (${span}) are already in the app.`;
+      return;
+    }
+    const known = runs.length - fresh.length;
+    const msg = `${runs.length} run${runs.length === 1 ? "" : "s"} in the file (${span}): ${fresh.length} new` +
+      `${known ? `, ${known} already in the app` : ""}${skippedOther ? `. ${skippedOther} other activit${skippedOther === 1 ? "y is" : "ies are"} skipped` : ""}.` +
+      `\n\nImport the ${fresh.length} new run${fresh.length === 1 ? "" : "s"}?`;
+    if(!confirm(msg)){ status.textContent = "Import cancelled."; return; }
+    fresh.forEach(run => ensureWeek(toMonday(run.date)).trips.push(run));
+    Object.values(data.tripsByWeek).forEach(w => w.trips.sort((x, y) => (tripDate(x) || "").localeCompare(tripDate(y) || "")));
+    saveData();
+    renderAll();
+    status.textContent = `Imported ${fresh.length} run${fresh.length === 1 ? "" : "s"} (${span}).`;
+  }catch(err){
+    status.textContent = "Couldn't read the file: " + err.message;
+  }
+});
 
 /* ---------- Sync status on the Log page ---------- */
 let syncFlash = null;   // short message after a sync that found new runs
