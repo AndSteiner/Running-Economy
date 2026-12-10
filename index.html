@@ -1157,7 +1157,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-10.8";
+const APP_VERSION = "2026-12-10.9";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -4847,26 +4847,6 @@ function renderInsights(){
         `${formatNumber(share, 1)}%<small>of the week</small>`));
     } else if(trips.length === 1){
       out.push(insightHtml(muted, "Long run", "", "Last week had a single run, so there's nothing to compare it with.", ""));
-    }
-  }
-
-  // Cutback weeks: after 3–4 weeks of building, an easier week helps the body adapt
-  const kms = completed.map(k => weekTripsTotal(k) ?? 0);
-  let streak = 0;
-  for(let i = kms.length - 1; i > 0 && kms[i] > kms[i-1]; i--) streak++;
-  const last = kms[kms.length - 1], before = kms[kms.length - 2];
-  if(kms.length >= 2){
-    if(streak >= 3){
-      out.push(insightHtml(warn, "Time for an easier week", "",
-        `You've built up for ${streak} weeks in a row. An easier week of about ${formatKm(last*0.7)}–${formatKm(last*0.8)} km (70–80% of last week) helps your body adapt before building again.`,
-        `${streak}<small>weeks up</small>`));
-    } else if(before > 0 && last < before * 0.85){
-      out.push(insightHtml(green, "Recovery week", "", "Last week was an easier week. A good moment to build again, within the limit.", ""));
-    } else {
-      out.push(insightHtml(muted, "Building", "",
-        streak > 0 ? `${streak} week${streak === 1 ? "" : "s"} of building so far. Plan an easier week after 3–4 weeks of building.`
-                   : "Last week wasn't higher than the week before. Plan an easier week after every 3–4 weeks of building.",
-        streak > 0 ? `${streak}<small>week${streak === 1 ? "" : "s"} up</small>` : ""));
     }
   }
 
