@@ -168,7 +168,7 @@
   .card-head .icon-btn{margin:-8px -8px 0 0;}
 
   /* ---------- Form controls ---------- */
-  input[type=text], input[type=date], select{
+  input[type=text], input[type=date], input[type=url], input[type=password], select{
     background:var(--surface-2);
     border:1px solid var(--border);
     color:var(--text);
@@ -308,6 +308,9 @@
     opacity:0;pointer-events:none;
   }
   .ptr.ready{color:var(--accent);}
+  .ha-token{margin-top:10px;font-size:.84rem;color:var(--muted);}
+  #haSetup[hidden], #haConnectedRow[hidden]{display:none;}
+  .ha-token summary{cursor:pointer;}
   .ptr svg.icon{width:18px;height:18px;}
 
   /* ---------- Insights ---------- */
@@ -555,9 +558,9 @@
     <div class="ptr" id="ptr" aria-hidden="true"><svg class="icon"><use href="#i-refresh"/></svg></div>
     <div class="wrap">
       <div class="card connect-card" id="connectCard" hidden>
-        <h2>Connect Strava to get started</h2>
-        <p class="sub">Your runs are fetched from Strava automatically, so the log, charts and insights fill in by themselves.</p>
-        <div class="actions-row"><button class="btn" id="connectCardBtn">Connect to Strava</button></div>
+        <h2>Connect to get started</h2>
+        <p class="sub">Your runs are fetched automatically from Garmin (through Home Assistant) or Strava, so the log, charts and insights fill in by themselves.</p>
+        <div class="actions-row"><button class="btn" id="connectCardBtn">Connect</button></div>
       </div>
 
       <div class="card hero-card">
@@ -929,6 +932,33 @@
       <button class="icon-btn" data-close-sheet aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
     </div>
 
+    <div class="group-label">Garmin</div>
+    <div class="card">
+      <p class="sub" style="margin:0;">Fetch runs from Garmin Connect through your Home Assistant (needs the Garmin Connect integration there).</p>
+      <div id="haSetup">
+        <div class="field" style="margin-top:12px;">
+          <label for="haUrlInput">Home Assistant address</label>
+          <input type="url" id="haUrlInput" placeholder="https://xxxxxxxx.ui.nabu.casa" autocomplete="url" inputmode="url">
+        </div>
+        <div class="actions-row">
+          <button class="btn" id="haLoginBtn">Log in with Home Assistant</button>
+        </div>
+        <details class="ha-token">
+          <summary>Use a long-lived access token instead</summary>
+          <div class="field" style="margin-top:8px;">
+            <label for="haTokenInput">Token (HA profile → Security → Long-lived access tokens)</label>
+            <input type="password" id="haTokenInput" autocomplete="off">
+          </div>
+          <div class="actions-row"><button class="btn secondary small" id="haTokenBtn">Connect with token</button></div>
+        </details>
+      </div>
+      <div class="actions-row" id="haConnectedRow" hidden>
+        <button class="btn secondary small" id="garminSyncBtn">Fetch new runs</button>
+        <button class="btn danger small" id="haDisconnectBtn">Disconnect</button>
+      </div>
+      <p class="hint" id="garminStatus"></p>
+    </div>
+
     <div class="group-label">Strava</div>
     <div class="card">
       <p class="sub" style="margin:0;">Connect your Strava account so your runs are fetched automatically.</p>
@@ -1096,7 +1126,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-07.28";
+const APP_VERSION = "2026-12-10.1";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -1312,6 +1342,7 @@ function loadData(){
     data.strava = {accessToken:null, refreshToken:null, expiresAt:null, athleteName:null, importedIds:[]};
   }
   if(!Array.isArray(data.routes)) data.routes = [];
+  if(!data.garmin) data.garmin = {importedIds: [], lastSuccessAt: null, lastSyncAt: null};
   return data;
 }
 let data = loadData();
@@ -2236,6 +2267,7 @@ document.getElementById("stravaFullSyncBtn").addEventListener("click", () => {
 
 async function handleStravaRedirect(){
   const params = new URLSearchParams(location.search);
+  if(params.has("auth_callback")) return; // Home Assistant login, handled below
   const code = params.get("code");
   const error = params.get("error");
   if(!code && !error) return;
@@ -2396,6 +2428,15 @@ async function doStravaSync({full = false, reconcile = true} = {}){
         return;
       }
 
+      // Already added from Garmin: link it to Strava instead of adding it twice.
+      const twin = findTwinRun(dateLocal, run.distance / 1000, trip => trip.garminId != null && trip.id == null);
+      if(twin){
+        twin.id = run.id;
+        data.strava.importedIds.push(run.id);
+        Object.assign(twin, runDetails(run));
+        return;
+      }
+
       const weekStart = toMonday(dateLocal);
       (newRunsByWeek[weekStart] = newRunsByWeek[weekStart] || []).push({run, dateLocal, seconds});
     });
@@ -2423,6 +2464,8 @@ async function doStravaSync({full = false, reconcile = true} = {}){
         week.trips = week.trips.filter(trip => {
           if(!trip || typeof trip !== "object" || trip.id == null) return true;
           const run = byId.get(trip.id);
+          // Gone from Strava but still on Garmin: keep it, just unlink Strava.
+          if(!run && trip.garminId != null){ delete trip.id; return true; }
           if(!run){ removed++; return false; }
           Object.assign(trip, runDetails(run));
           const value = (run.distance/1000).toFixed(2), date = runDate(run), seconds = runSeconds(run);
@@ -2470,6 +2513,231 @@ async function doStravaSync({full = false, reconcile = true} = {}){
   }
 }
 
+/* ---------- Garmin via Home Assistant ----------
+   Runs come from the Garmin Connect integration in the user's Home Assistant
+   (as in the food diary app). The app talks to Home Assistant over its
+   WebSocket API (no CORS setup needed), logging in with Home Assistant's own
+   login page or a long-lived token. The integration keeps the ~10 latest
+   activities in sensor.*garmin_connect_last_activities; if the app hasn't
+   synced for a while, older activities are taken from that sensor's history
+   (Home Assistant keeps about 10 days by default). Garmin runs are stored
+   with `garminId` (not `id`, which is Strava's), so Strava's full re-sync
+   never removes them. */
+const HA_WS_LIB = "https://cdn.jsdelivr.net/npm/home-assistant-js-websocket@9/+esm";
+const HA_KEYS = {tokens: "re.ha.tokens", llt: "re.ha.llt", url: "re.ha.url"};
+const haStore = {
+  get: k => { try{ return JSON.parse(localStorage.getItem(k)); }catch(e){ return null; } },
+  set: (k, v) => { try{ v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+};
+let haLib = null, haConn = null, haConnecting = null;
+let garminSyncInProgress = null;
+
+function haConfigured(){ return !!(haStore.get(HA_KEYS.llt) || haStore.get(HA_KEYS.tokens)); }
+function garminStatusMsg(msg){ document.getElementById("garminStatus").textContent = msg; }
+function normalizeHaUrl(v){
+  v = (v || "").trim().replace(/\/+$/, "");
+  if(v && !/^https?:\/\//i.test(v)) v = "https://" + v;
+  return v;
+}
+async function loadHaLib(){
+  if(!haLib) haLib = await import(HA_WS_LIB);
+  return haLib;
+}
+function haAuthOptions(hassUrl){
+  return {
+    hassUrl,
+    saveTokens: tok => haStore.set(HA_KEYS.tokens, tok),
+    loadTokens: async () => haStore.get(HA_KEYS.tokens) || undefined
+  };
+}
+// The live connection, set up on first use. The library reconnects by itself.
+function haConnect(){
+  if(haConn) return Promise.resolve(haConn);
+  if(!haConnecting){
+    haConnecting = (async () => {
+      const lib = await loadHaLib();
+      const llt = haStore.get(HA_KEYS.llt);
+      const auth = llt ? lib.createLongLivedTokenAuth(llt.hassUrl, llt.token)
+                       : await lib.getAuth(haAuthOptions(haStore.get(HA_KEYS.url)));
+      haConn = await lib.createConnection({auth});
+      return haConn;
+    })().catch(err => {
+      if(haLib && err === haLib.ERR_INVALID_AUTH){
+        haStore.set(HA_KEYS.tokens, null); haStore.set(HA_KEYS.llt, null);
+        renderGarminStatus(); renderSyncLine(); renderConnectCard();
+        throw new Error("Home Assistant didn't accept the login. Log in again under Settings.");
+      }
+      if(haLib && err === haLib.ERR_CANNOT_CONNECT) throw new Error("Couldn't reach Home Assistant.");
+      throw err instanceof Error ? err : new Error("Couldn't connect to Home Assistant (" + err + ")");
+    }).finally(() => { haConnecting = null; });
+  }
+  return haConnecting;
+}
+
+function renderGarminStatus(){
+  const connected = haConfigured();
+  document.getElementById("haSetup").hidden = connected;
+  document.getElementById("haConnectedRow").hidden = !connected;
+  document.getElementById("haUrlInput").value = haStore.get(HA_KEYS.url) || "";
+  if(connected && !document.getElementById("garminStatus").textContent){
+    garminStatusMsg(`Connected to ${haStore.get(HA_KEYS.url) || "Home Assistant"}.`);
+  }
+  if(!connected) garminStatusMsg("");
+}
+
+document.getElementById("haLoginBtn").addEventListener("click", async () => {
+  const url = normalizeHaUrl(document.getElementById("haUrlInput").value);
+  if(!url){ garminStatusMsg("Enter your Home Assistant address first."); return; }
+  haStore.set(HA_KEYS.url, url);
+  haStore.set(HA_KEYS.llt, null);
+  garminStatusMsg("Opening Home Assistant's login…");
+  try{
+    const lib = await loadHaLib();
+    await lib.getAuth(haAuthOptions(url)); // goes to Home Assistant's login page and comes back
+  }catch(err){
+    garminStatusMsg("Couldn't open Home Assistant's login. Check the address.");
+  }
+});
+document.getElementById("haTokenBtn").addEventListener("click", async () => {
+  const url = normalizeHaUrl(document.getElementById("haUrlInput").value);
+  const token = document.getElementById("haTokenInput").value.trim();
+  if(!url || !token){ garminStatusMsg("Fill in both the address and the token."); return; }
+  haStore.set(HA_KEYS.url, url);
+  haStore.set(HA_KEYS.tokens, null);
+  haStore.set(HA_KEYS.llt, {hassUrl: url, token});
+  document.getElementById("haTokenInput").value = "";
+  garminStatusMsg("Connecting…");
+  renderGarminStatus(); renderSyncLine(); renderConnectCard();
+  syncGarminRuns();
+});
+document.getElementById("haDisconnectBtn").addEventListener("click", () => {
+  if(!confirm("Disconnect from Home Assistant? Runs already in the app are kept.")) return;
+  haStore.set(HA_KEYS.tokens, null); haStore.set(HA_KEYS.llt, null);
+  if(haConn){ try{ haConn.close(); }catch(e){} haConn = null; }
+  renderGarminStatus(); renderSyncLine(); renderConnectCard();
+});
+document.getElementById("garminSyncBtn").addEventListener("click", () => syncGarminRuns());
+
+// Back from Home Assistant's login page (?auth_callback=1&code=...).
+async function finishHaLogin(){
+  garminStatusMsg("Logging in…");
+  try{
+    await haConnect();
+    history.replaceState({}, "", location.origin + location.pathname);
+    renderGarminStatus(); renderSyncLine(); renderConnectCard();
+    await syncGarminRuns();
+  }catch(err){
+    history.replaceState({}, "", location.origin + location.pathname);
+    garminStatusMsg("Login failed: " + err.message);
+  }
+}
+
+// A run already in the log on the same day with (nearly) the same distance.
+function findTwinRun(date, km, accept){
+  const week = data.tripsByWeek[toMonday(date)];
+  if(!week) return null;
+  return week.trips.find(tr => tr && typeof tr === "object" && tr.date === date && accept(tr) &&
+    Math.abs(parseFloat(tripValue(tr)) - km) <= Math.max(0.05, km * 0.02)) || null;
+}
+
+const isGarminRun = a => /run/i.test(a.activityType || "");
+function localDateOf(iso){ return toDateStr(new Date(iso)); }
+
+function syncGarminRuns(){
+  if(garminSyncInProgress) return garminSyncInProgress;
+  garminSyncInProgress = doGarminSync().finally(() => {
+    garminSyncInProgress = null;
+    renderSyncLine();
+  });
+  renderSyncLine();
+  return garminSyncInProgress;
+}
+
+async function doGarminSync(){
+  if(!haConfigured()) return;
+  garminStatusMsg("Fetching new runs from Garmin…");
+  try{
+    const conn = await haConnect();
+    const states = await conn.sendMessagePromise({type: "get_states"});
+    const sensor = states.find(x => /garmin_connect_last_activities$/.test(x.entity_id));
+    if(!sensor) throw new Error("No Garmin Connect activities found in Home Assistant.");
+    let activities = (sensor.attributes && sensor.attributes.last_activities) || [];
+
+    // Not synced for a while: also look through the sensor's history, so runs
+    // that have dropped out of the latest ~10 are still found.
+    const lastOk = data.garmin.lastSuccessAt || 0;
+    if(Date.now() - lastOk > 2*24*3600*1000){
+      try{
+        const from = Math.max(lastOk - 24*3600*1000, Date.now() - 30*24*3600*1000);
+        const hist = await conn.sendMessagePromise({
+          type: "history/history_during_period", start_time: new Date(from).toISOString(),
+          entity_ids: [sensor.entity_id], minimal_response: false, no_attributes: false, significant_changes_only: false
+        });
+        (hist[sensor.entity_id] || []).forEach(row => {
+          const list = row.a && row.a.last_activities;
+          if(Array.isArray(list)) activities = activities.concat(list);
+        });
+      }catch(e){ /* history is a bonus; the latest activities are enough */ }
+    }
+
+    const seen = new Set();
+    const runs = activities.filter(a => a && a.activityId && !seen.has(a.activityId) && seen.add(a.activityId) && isGarminRun(a) && a.startTime && a.distance > 0);
+    let imported = 0, linked = 0;
+    runs.sort((a, b) => a.startTime.localeCompare(b.startTime)).forEach(a => {
+      if(data.garmin.importedIds.includes(a.activityId)) return;
+      const date = localDateOf(a.startTime);
+      const km = a.distance / 1000;
+      const details = {
+        name: a.activityName ?? null,
+        type: a.activityType === "running" ? "Run" : a.activityType,
+        elapsed: typeof a.elapsedDuration === "number" ? Math.round(a.elapsedDuration) : null,
+        elev: typeof a.elevationGain === "number" ? a.elevationGain : null,
+        hr: typeof a.averageHR === "number" ? a.averageHR : null,
+        maxHr: typeof a.maxHR === "number" ? a.maxHR : null
+      };
+      // The same run may already be here from Strava: just remember the link.
+      const twin = findTwinRun(date, km, tr => tr.garminId == null);
+      if(twin){
+        twin.garminId = a.activityId;
+        if(twin.hr == null) Object.assign(twin, {hr: details.hr, maxHr: details.maxHr});
+        linked++;
+      }else{
+        const seconds = Math.round(a.movingDuration || a.duration || 0) || null;
+        ensureWeek(toMonday(date)).trips.push({value: km.toFixed(2), date, seconds, garminId: a.activityId, gear: null, ...details});
+        imported++;
+      }
+      data.garmin.importedIds.push(a.activityId);
+    });
+    Object.values(data.tripsByWeek).forEach(w => w.trips.sort((x, y) => (tripDate(x) || "").localeCompare(tripDate(y) || "")));
+    data.garmin.lastSuccessAt = Date.now();
+    saveData();
+    renderAll();
+    const msg = imported ? `Imported ${imported} new run${imported === 1 ? "" : "s"} from Garmin.` : "No new runs on Garmin.";
+    garminStatusMsg(msg + " Garmin only has a run once the watch has synced with the Garmin Connect app.");
+    if(imported) syncFlash = `Imported ${imported} new run${imported === 1 ? "" : "s"} from Garmin`;
+  }catch(err){
+    garminStatusMsg("Garmin sync failed: " + err.message);
+    syncError = err.message;
+  }
+}
+
+// Every source that is connected (Garmin and/or Strava).
+function syncAllRuns(){
+  const jobs = [];
+  if(haConfigured()) jobs.push(syncGarminRuns());
+  if(stravaConnected()) jobs.push(syncStravaRuns());
+  return Promise.all(jobs);
+}
+async function autoSyncIfDue(){
+  if(!navigator.onLine) return;
+  if(haConfigured() && Date.now() - (data.garmin.lastSyncAt || 0) >= AUTO_SYNC_MIN_INTERVAL){
+    data.garmin.lastSyncAt = Date.now();
+    saveData();
+    syncGarminRuns();
+  }
+  autoSyncStravaIfDue();
+}
+
 /* ---------- Sync status on the Log page ---------- */
 let syncFlash = null;   // short message after a sync that found new runs
 let syncError = null;
@@ -2480,22 +2748,25 @@ function timeAgo(ms){
   if(s < 24*3600) return `${Math.round(s/3600)} h ago`;
   return formatDayMonth(toDateStr(new Date(ms)));
 }
+function stravaConnected(){ return !!data.strava.refreshToken && stravaConfigured(); }
+function anySourceConnected(){ return stravaConnected() || haConfigured(); }
 function renderSyncLine(){
   const row = document.getElementById("syncRow");
-  const connected = !!data.strava.refreshToken && stravaConfigured();
-  row.hidden = !connected;
-  if(!connected) return;
+  row.hidden = !anySourceConnected();
+  if(row.hidden) return;
   const text = document.getElementById("syncText");
-  const syncing = !!syncInProgress;
+  const syncing = !!syncInProgress || !!garminSyncInProgress;
+  const source = haConfigured() ? "Garmin" : "Strava";
+  const lastOk = haConfigured() ? data.garmin.lastSuccessAt : data.strava.lastSuccessAt;
   row.classList.toggle("syncing", syncing);
   document.getElementById("syncNowBtn").disabled = syncing;
   if(!navigator.onLine) text.textContent = "Offline · will sync when you're back online";
-  else if(syncing) text.textContent = "Syncing with Strava…";
+  else if(syncing) text.textContent = `Syncing with ${source}…`;
   else if(syncError){ text.textContent = "Sync failed: " + syncError; syncError = null; }
   else if(syncFlash){ text.textContent = syncFlash; syncFlash = null; setTimeout(renderSyncLine, 4000); }
-  else text.textContent = data.strava.lastSuccessAt ? `Synced with Strava ${timeAgo(data.strava.lastSuccessAt)}` : "Not synced yet";
+  else text.textContent = lastOk ? `Synced with ${source} ${timeAgo(lastOk)}` : "Not synced yet";
 }
-document.getElementById("syncNowBtn").addEventListener("click", () => syncStravaRuns());
+document.getElementById("syncNowBtn").addEventListener("click", () => syncAllRuns());
 
 // Pull down on the Log page to sync, like in most apps.
 (function setupPullToRefresh(){
@@ -2505,7 +2776,7 @@ document.getElementById("syncNowBtn").addEventListener("click", () => syncStrava
   let start = null, pull = 0;
   const reset = () => { start = null; pull = 0; ind.style.transform = ""; ind.style.opacity = ""; ind.classList.remove("ready"); };
   page.addEventListener("touchstart", e => {
-    if(page.scrollTop > 0 || syncInProgress || !data.strava.refreshToken) return;
+    if(page.scrollTop > 0 || syncInProgress || garminSyncInProgress || !anySourceConnected()) return;
     start = {x: e.touches[0].clientX, y: e.touches[0].clientY, decided: false};
   }, {passive: true});
   page.addEventListener("touchmove", e => {
@@ -2523,7 +2794,7 @@ document.getElementById("syncNowBtn").addEventListener("click", () => syncStrava
     ind.classList.toggle("ready", pull >= THRESHOLD);
   }, {passive: true});
   page.addEventListener("touchend", () => {
-    if(start && pull >= THRESHOLD) syncStravaRuns();
+    if(start && pull >= THRESHOLD) syncAllRuns();
     reset();
   });
   page.addEventListener("touchcancel", reset);
@@ -2558,6 +2829,7 @@ document.getElementById("importFile").addEventListener("change", e => {
       data = imported;
       if(!data.strava) data.strava = {accessToken:null, refreshToken:null, expiresAt:null, athleteName:null, importedIds:[]};
       if(!Array.isArray(data.routes)) data.routes = [];
+      if(!data.garmin) data.garmin = {importedIds: [], lastSuccessAt: null, lastSyncAt: null};
       Object.values(data.tripsByWeek).forEach(week => {
         week.trips = week.trips.filter(tr => tr !== null && tr !== undefined && tr !== "");
       });
@@ -4330,15 +4602,15 @@ document.getElementById("shoeLimit").addEventListener("change", e => {
 
 /* ---------- Connect prompt and offline state ---------- */
 function renderConnectCard(){
-  document.getElementById("connectCard").hidden = !!data.strava.refreshToken || !stravaConfigured();
+  document.getElementById("connectCard").hidden = anySourceConnected() || !stravaConfigured();
 }
-document.getElementById("connectCardBtn").addEventListener("click", () => document.getElementById("stravaConnectBtn").click());
+document.getElementById("connectCardBtn").addEventListener("click", () => openSheet("settingsSheet"));
 function renderOnlineState(){
   document.getElementById("offlinePill").hidden = navigator.onLine;
   renderSyncLine();
 }
 window.addEventListener("offline", renderOnlineState);
-window.addEventListener("online", () => { renderOnlineState(); autoSyncStravaIfDue(); });
+window.addEventListener("online", () => { renderOnlineState(); autoSyncIfDue(); });
 
 /* ---------- init ---------- */
 function renderAll(){
@@ -4357,6 +4629,7 @@ updatePageChrome();
 renderPageOrderList();
 renderAll();
 renderStravaStatus();
+renderGarminStatus();
 renderOnlineState();
 document.getElementById("versionFooter").textContent = `Version ${APP_VERSION}`;
 
@@ -4383,14 +4656,14 @@ async function autoSyncStravaIfDue(){
   await syncStravaRuns();
 }
 document.addEventListener("visibilitychange", () => {
-  if(document.visibilityState === "visible"){ autoSyncStravaIfDue(); renderSyncLine(); }
+  if(document.visibilityState === "visible"){ autoSyncIfDue(); renderSyncLine(); }
 });
 // While the app stays open: keep "synced x min ago" current, and check for
 // new runs every 5 minutes.
 setInterval(() => {
   if(document.visibilityState !== "visible") return;
   renderSyncLine();
-  if(Date.now() - (data.strava.lastSyncAt || 0) >= 5*60*1000) autoSyncStravaIfDue();
+  if(Date.now() - Math.max(data.strava.lastSyncAt || 0, data.garmin.lastSyncAt || 0) >= 5*60*1000) autoSyncIfDue();
 }, 30*1000);
 
 // Remove the cache-bust parameter left by "Clear cache & reload", so the
@@ -4401,9 +4674,11 @@ if(new URLSearchParams(location.search).has("v")){
   history.replaceState({}, "", cleanUrl.toString());
 }
 
-const cameFromStravaRedirect = new URLSearchParams(location.search).has("code") || new URLSearchParams(location.search).has("error");
+const cameFromHaLogin = new URLSearchParams(location.search).has("auth_callback");
+const cameFromStravaRedirect = !cameFromHaLogin && (new URLSearchParams(location.search).has("code") || new URLSearchParams(location.search).has("error"));
 handleStravaRedirect();
-if(!cameFromStravaRedirect) autoSyncStravaIfDue();
+if(cameFromHaLogin) finishHaLogin();
+else if(!cameFromStravaRedirect) autoSyncIfDue();
 
 if("serviceWorker" in navigator){
   // When a new service worker takes over (because the new version called
