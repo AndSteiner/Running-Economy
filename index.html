@@ -645,7 +645,7 @@
         <div class="card-head">
           <div class="titles">
             <h2>Shoes</h2>
-            <p class="sub">Distance on each pair, from Garmin Connect (or the shoe picked on Strava).</p>
+            <p class="sub">Distance on each pair, from the shoe you pick on Strava.</p>
           </div>
         </div>
         <div class="shoes" id="shoesList"></div>
@@ -1135,7 +1135,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-10.4";
+const APP_VERSION = "2026-12-10.5";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -2670,7 +2670,6 @@ async function doGarminSync(){
     const states = await conn.sendMessagePromise({type: "get_states"});
     const sensor = states.find(x => /garmin_connect_last_activities$/.test(x.entity_id));
     if(!sensor) throw new Error("No Garmin Connect activities found in Home Assistant.");
-    data.garmin.gear = garminGearFrom(states);
     let activities = (sensor.attributes && sensor.attributes.last_activities) || [];
 
     // Not synced for a while: also look through the sensor's history, so runs
@@ -4720,51 +4719,8 @@ async function updateGear(token, force = false){
   }
   if(changed){ saveData(); renderShoes(); }
 }
-// Gear from Home Assistant states (Garmin Connect sensors that carry a gear_uuid).
-function garminGearFrom(states){
-  return states.filter(x => /garmin_connect/.test(x.entity_id) && x.attributes && x.attributes.gear_uuid).map(x => {
-    const a = x.attributes, m = parseFloat(x.state);
-    return {
-      uuid: a.gear_uuid,
-      name: a.custom_make_model || [a.gear_make_name, a.gear_model_name].filter(Boolean).join(" ") || "Shoe",
-      km: Number.isFinite(m) ? m / 1000 : null,
-      maxKm: a.maximum_meters > 0 ? a.maximum_meters / 1000 : null,
-      runs: typeof a.total_activities === "number" ? a.total_activities : null,
-      retired: a.gear_status_name === "retired",
-      running: Array.isArray(a.default_for_activity) && a.default_for_activity.includes("running")
-    };
-  });
-}
-// Garmin's shoes (total distance and replacement distance kept by Garmin).
-function renderGarminShoes(card){
-  const shoes = data.garmin.gear.filter(g => !g.retired && g.km != null)
-    .sort((a, b) => (b.running - a.running) || (b.km - a.km));
-  card.hidden = shoes.length === 0;
-  if(card.hidden) return;
-  const list = document.getElementById("shoesList");
-  list.innerHTML = "";
-  shoes.forEach(g => {
-    const limit = g.maxKm || shoeLimit;
-    const frac = g.km / limit;
-    const color = frac >= 1 ? cssVar("--danger") : frac >= 0.85 ? cssVar("--warn") : cssVar("--accent-2");
-    const status = frac >= 1 ? " · time to replace" : frac >= 0.85 ? ` · about ${formatKm(limit - g.km, 0)} km left` : "";
-    const sub = [g.running ? "Default for running" : null, g.runs != null ? `${g.runs} activit${g.runs === 1 ? "y" : "ies"}` : null,
-                 g.maxKm ? `replace at ${formatKm(g.maxKm, 0)} km` : null].filter(Boolean).join(" · ");
-    const el = document.createElement("div");
-    el.className = "shoe";
-    el.innerHTML = `<div class="shoe-top"><span class="shoe-name"></span><span class="shoe-km">${formatKm(g.km, 0)} km</span></div>
-      <div class="shoe-sub"><span class="shoe-subtext"></span><span style="color:${color};font-weight:600">${status}</span></div>
-      <div class="shoe-bar"><i style="width:${Math.min(100, frac*100).toFixed(1)}%;background:${color}"></i></div>`;
-    el.querySelector(".shoe-name").textContent = g.name;
-    el.querySelector(".shoe-subtext").textContent = sub;
-    list.appendChild(el);
-  });
-  document.getElementById("shoesHint").textContent = shoes.some(g => !g.maxKm)
-    ? "From Garmin Connect. Shoes without a replacement distance there use the one chosen here." : "From Garmin Connect.";
-}
 function renderShoes(){
   const card = document.getElementById("shoesCard");
-  if(data.garmin && Array.isArray(data.garmin.gear) && data.garmin.gear.length) return renderGarminShoes(card);
   const per = {};
   Object.values(data.tripsByWeek).forEach(w => w.trips.forEach(tr => {
     if(!tr || !tr.gear) return;
