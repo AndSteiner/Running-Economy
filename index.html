@@ -478,6 +478,13 @@
   .saved-route .sr-name{display:block;font-weight:650;font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .saved-route .sr-sub{display:block;font-size:.78rem;color:var(--muted);font-variant-numeric:tabular-nums;}
   .save-row{display:flex;gap:8px;margin-top:14px;}
+  .dir-row{display:flex;align-items:center;gap:14px;margin-top:16px;}
+  .dir-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;}
+  .dir-value{font-size:1.05rem;font-weight:700;}
+  .dir-grid{display:grid;grid-template-columns:repeat(3,40px);grid-template-rows:repeat(3,34px);gap:4px;padding:4px;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);}
+  .dir-grid button{border:none;background:none;color:var(--muted);border-radius:8px;font:700 .74rem/1 var(--font);cursor:pointer;padding:0;}
+  .dir-grid button.any{font-size:.66rem;}
+  .dir-grid button.active{background:color-mix(in srgb, var(--accent) 20%, transparent);color:var(--accent);}
   .stops-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:16px 0 6px;}
   .field-label{font-size:.78rem;font-weight:600;color:var(--muted);}
   .field-label .unit{font-weight:500;opacity:.75;}
@@ -833,6 +840,24 @@
           <button class="chip" data-km="15">15 km</button>
           <button class="chip" data-km="21.1">21,1 km</button>
         </div>
+        <div class="dir-row">
+          <div class="dir-text">
+            <span class="field-label">Direction</span>
+            <span class="dir-value" id="genDirLabel">Any</span>
+            <small class="sub" style="margin:0;">Which way the route heads from the start.</small>
+          </div>
+          <div class="dir-grid" id="genDirGrid" role="group" aria-label="Route direction">
+            <button data-dir="315" aria-label="North-west">NW</button>
+            <button data-dir="0" aria-label="North">N</button>
+            <button data-dir="45" aria-label="North-east">NE</button>
+            <button data-dir="270" aria-label="West">W</button>
+            <button data-dir="" aria-label="Any direction" class="any">Any</button>
+            <button data-dir="90" aria-label="East">E</button>
+            <button data-dir="225" aria-label="South-west">SW</button>
+            <button data-dir="180" aria-label="South">S</button>
+            <button data-dir="135" aria-label="South-east">SE</button>
+          </div>
+        </div>
         <div class="stops-head">
           <span class="field-label">Stops on the way <span class="unit">optional</span></span>
           <button class="link-btn" id="stopsAddBtn" title="Add the ticked stops to the route on the map">Add to current route</button>
@@ -867,13 +892,6 @@
           <div class="stat"><div class="label">Est. time</div><div class="value" id="routeTime">–</div></div>
         </div>
         <div class="grid-2" style="margin-top:14px;">
-          <div class="field">
-            <label>Between points</label>
-            <div class="segmented" id="routeModeSeg" role="group" aria-label="Between points">
-              <button data-mode="paths">Paths</button>
-              <button data-mode="straight">Straight</button>
-            </div>
-          </div>
           <div class="field">
             <label for="routePaceInput">Pace <span class="unit" style="font-weight:500;opacity:.75">min/km</span></label>
             <input type="text" id="routePaceInput" placeholder="6:00" inputmode="numeric" autocomplete="off">
@@ -1139,7 +1157,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-10.7";
+const APP_VERSION = "2026-12-10.8";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -3120,7 +3138,6 @@ document.getElementById("importFile").addEventListener("change", e => {
 const LEAFLET_CSS = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css";
 const LEAFLET_JS = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js";
 const FOOT_ROUTER = "https://routing.openstreetmap.de/routed-foot/route/v1/driving/";
-const ROUTE_MODE_KEY = "lobeokonomi-route-mode";
 const ROUTE_PACE_KEY = "lobeokonomi-route-pace";
 const ROUTE_VIEW_KEY = "lobeokonomi-route-view";
 const ROUTE_STYLE_KEY = "lobeokonomi-route-map-style";
@@ -3215,7 +3232,6 @@ const route = {
   map: null, line: null, layer: null, meMarker: null, loading: null,
   waypoints: [],   // [{lat, lng}]
   segments: [],    // [{coords: [[lat,lng],...], pending: bool, straight: bool}]
-  mode: localStorage.getItem(ROUTE_MODE_KEY) === "straight" ? "straight" : "paths",
   loadedId: null
 };
 
@@ -3288,9 +3304,10 @@ function haversineKm(a, b){
   const s = Math.sin(dLat/2)**2 + Math.cos(a[0]*rad)*Math.cos(b[0]*rad)*Math.sin(dLng/2)**2;
   return 2*R*Math.asin(Math.sqrt(s));
 }
+// The route's coordinates, leaving out paths that are still being looked up.
 function routeCoords(){
   const out = [];
-  route.segments.forEach(seg => seg.coords.forEach((c, i) => { if(i > 0 || out.length === 0) out.push(c); }));
+  route.segments.forEach(seg => { if(!seg || seg.pending) return; seg.coords.forEach((c, i) => { if(i > 0 || out.length === 0) out.push(c); }); });
   if(out.length === 0 && route.waypoints.length) out.push([route.waypoints[0].lat, route.waypoints[0].lng]);
   return out;
 }
@@ -3308,46 +3325,84 @@ function ferryKmOf(r){
   return km;
 }
 
-// Follows paths between two points; resolves to a straight line if routing fails.
-async function fetchSegment(a, b, forcePaths){
-  const straight = {coords: [roundLL([a.lat, a.lng]), roundLL([b.lat, b.lng])], straight: true};
-  if(route.mode === "straight" && !forcePaths) return straight;
-  try{
-    const url = `${FOOT_ROUTER}${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson&steps=true`;
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 10000);
-    const res = await fetch(url, {signal: ctrl.signal});
-    clearTimeout(timer);
-    if(!res.ok) throw new Error("HTTP " + res.status);
-    const json = await res.json();
-    const geo = json.routes && json.routes[0] && json.routes[0].geometry;
-    if(!geo || !geo.coordinates || geo.coordinates.length < 2) throw new Error("no route");
-    const ferry = ferryKmOf(json.routes[0]) > 0.02;
-    const coords = geo.coordinates.map(([lng, lat]) => roundLL([lat, lng]));
-    // Start and end exactly on the tapped points, so the line joins up neatly.
-    coords[0] = roundLL([a.lat, a.lng]);
-    coords[coords.length-1] = roundLL([b.lat, b.lng]);
-    if(ferry && !forcePaths) setRouteStatus("This part takes a ferry – add a point to go round", 4000);
-    return {coords, straight: false, ferry};
-  }catch(e){
-    setRouteStatus("Couldn't follow paths here – using a straight line", 3000);
-    return straight;
+// All requests to the foot router go through here: at most two at a time,
+// and a busy or failed request is retried a few times with a pause, so a
+// moment of server load never turns into a missing or straight-line route.
+let routerActive = 0;
+const routerWaiting = [];
+function routerSlot(){
+  return new Promise(resolve => { if(routerActive < 2){ routerActive++; resolve(); } else routerWaiting.push(resolve); });
+}
+function routerRelease(){
+  const next = routerWaiting.shift();
+  if(next) next(); else routerActive--;
+}
+async function routerGet(query){
+  for(const pause of [0, 1500, 3500, 7000]){
+    if(pause) await new Promise(r => setTimeout(r, pause));
+    await routerSlot();
+    try{
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 15000);
+      const res = await fetch(FOOT_ROUTER + query, {signal: ctrl.signal});
+      clearTimeout(timer);
+      if(res.ok){
+        const json = await res.json();
+        if(json.routes && json.routes.length) return json;
+      }else if(res.status === 400){
+        return null; // no route between these points: asking again won't help
+      }
+    }catch(e){
+      // network error or timeout: try again
+    }finally{
+      routerRelease();
+    }
   }
+  return null;
 }
 
-// (Re)calculates the segment between waypoint i and i+1.
-function routeSegment(i){
+// A path between two points along streets and footpaths, never by ferry and
+// never a straight line. Asks for alternatives so a ferry can be avoided.
+// Returns {coords} or {error: "ferry" | "failed"}.
+async function fetchSegment(a, b){
+  const json = await routerGet(`${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson&steps=true&alternatives=3`);
+  if(!json) return {error: "failed"};
+  const r = json.routes.find(rt => ferryKmOf(rt) <= 0.02 && rt.geometry && rt.geometry.coordinates.length >= 2);
+  if(!r) return {error: "ferry"};
+  const coords = r.geometry.coordinates.map(([lng, lat]) => roundLL([lat, lng]));
+  // Start and end exactly on the points, so the line joins up neatly.
+  coords[0] = roundLL([a.lat, a.lng]);
+  coords[coords.length-1] = roundLL([b.lat, b.lng]);
+  return {coords, straight: false, ferry: false};
+}
+function segmentErrorText(err){
+  return err === "ferry" ? "Only reachable by ferry – pick another spot" : "Couldn't find a path there – try again or pick another spot";
+}
+
+// Calculates the segment between waypoint i and i+1. Until it arrives the
+// gap is shown as a faint dotted "loading" line, not as part of the route.
+function routeSegment(i, onFail){
   const a = route.waypoints[i], b = route.waypoints[i+1];
-  const seg = {coords: [roundLL([a.lat, a.lng]), roundLL([b.lat, b.lng])], pending: true, straight: true};
+  const seg = {coords: [roundLL([a.lat, a.lng]), roundLL([b.lat, b.lng])], pending: true, straight: false};
   route.segments[i] = seg;
-  fetchSegment(a, b).then(result => {
+  return fetchSegment(a, b).then(result => {
     if(route.segments[i] !== seg) return; // route changed meanwhile
+    if(result.error){ if(onFail) onFail(result.error, seg); return; }
     seg.coords = result.coords;
-    seg.straight = result.straight;
-    seg.ferry = !!result.ferry;
     seg.pending = false;
     drawRoute();
   });
+}
+// Undo a just-added last point whose path couldn't be found.
+function dropFailedLast(seg){
+  return err => {
+    const last = route.segments.length - 1;
+    if(route.segments[last] !== seg) return;
+    route.segments.pop();
+    route.waypoints.pop();
+    setRouteStatus(segmentErrorText(err), 3500);
+    routeChanged();
+  };
 }
 
 function routeChanged(){
@@ -3358,7 +3413,10 @@ function routeChanged(){
 function addWaypoint(latlng){
   if(gen.busy) return;
   route.waypoints.push({lat: latlng.lat, lng: latlng.lng});
-  if(route.waypoints.length > 1) routeSegment(route.waypoints.length - 2);
+  if(route.waypoints.length > 1){
+    const i = route.waypoints.length - 2;
+    routeSegment(i, (err, seg) => dropFailedLast(seg)(err));
+  }
   routeChanged();
 }
 
@@ -3380,7 +3438,7 @@ function loopToStart(){
   if(route.waypoints.length < 2) return;
   const first = route.waypoints[0];
   route.waypoints.push({lat: first.lat, lng: first.lng});
-  routeSegment(route.waypoints.length - 2);
+  routeSegment(route.waypoints.length - 2, (err, seg) => dropFailedLast(seg)(err));
   routeChanged();
 }
 
@@ -3396,11 +3454,37 @@ function outAndBack(){
   routeChanged();
 }
 
-function moveWaypoint(i, latlng){
+// Moves a point; if either neighbouring path can't be found (or needs a
+// ferry) the point and its paths snap back to where they were.
+async function moveWaypoint(i, latlng){
+  const oldWp = route.waypoints[i];
+  const oldSegs = [route.segments[i-1], route.segments[i]];
   route.waypoints[i] = {lat: latlng.lat, lng: latlng.lng}; // a moved stop is no longer at the shop
-  if(i > 0) routeSegment(i - 1);
-  if(i < route.waypoints.length - 1) routeSegment(i);
+  const wp = route.waypoints[i];
+  const jobs = [];
+  if(i > 0) jobs.push(routeSegmentQuiet(i - 1));
+  if(i < route.waypoints.length - 1) jobs.push(routeSegmentQuiet(i));
   routeChanged();
+  const results = await Promise.all(jobs);
+  if(route.waypoints[i] !== wp) return; // changed again meanwhile
+  const failed = results.find(r => r.error);
+  if(failed){
+    route.waypoints[i] = oldWp;
+    if(i > 0) route.segments[i-1] = oldSegs[0];
+    if(i < route.waypoints.length - 1) route.segments[i] = oldSegs[1];
+    setRouteStatus(segmentErrorText(failed.error), 3500);
+  }else{
+    results.forEach(r => { r.seg.coords = r.coords; r.seg.pending = false; });
+  }
+  routeChanged();
+}
+// Like routeSegment, but hands the result back instead of applying it.
+async function routeSegmentQuiet(i){
+  const a = route.waypoints[i], b = route.waypoints[i+1];
+  const seg = {coords: [roundLL([a.lat, a.lng]), roundLL([b.lat, b.lng])], pending: true, straight: false};
+  route.segments[i] = seg;
+  const r = await fetchSegment(a, b);
+  return {...r, seg};
 }
 
 function waypointIcon(cls){
@@ -3410,12 +3494,17 @@ function waypointIcon(cls){
 
 function drawRoute(){
   const coords = routeCoords();
-  const km = route.waypoints.length > 1 ? coordsKm(coords) : 0;
+  const done = route.segments.filter(sg => sg && !sg.pending);
+  const km = done.reduce((sum, sg) => sum + coordsKm(sg.coords), 0);
 
   if(route.map){
     route.line.setStyle({color: cssVar("--accent")});
-    route.line.setLatLngs(coords);
+    route.line.setLatLngs(done.map(sg => sg.coords));
     route.layer.clearLayers();
+    // Paths still being looked up: a faint dotted hint, not part of the route.
+    route.segments.forEach(sg => {
+      if(sg && sg.pending) L.polyline(sg.coords, {color: cssVar("--muted"), weight: 3, dashArray: "2 7", opacity: .8, interactive: false}).addTo(route.layer);
+    });
     route.segments.forEach(seg => {
       if(seg.ferry) L.polyline(seg.coords, {color: cssVar("--warn"), weight: 5, dashArray: "6 8", interactive: false}).addTo(route.layer);
     });
@@ -3497,9 +3586,6 @@ function routePaceMinutes(){
   return averageRecentPace() || 6;
 }
 
-function renderRouteMode(){
-  document.querySelectorAll("#routeModeSeg [data-mode]").forEach(b => b.classList.toggle("active", b.dataset.mode === route.mode));
-}
 
 function locateMe(){
   if(!navigator.geolocation){ setRouteStatus("Location isn't available on this device", 3000); return; }
@@ -3883,14 +3969,17 @@ function placesErrorText(res){
     : "Couldn't load place data for stops. Check your connection and try again.";
 }
 
-// Picks the best place of one type near km `target`, from `places` found
-// along `coords`. Returns {lat, lng, stop} or null.
+// Ranks the places of one type near km `target`, from `places` found along
+// `coords`, best first.
 function pickStop(type, target, places, coords){
+  return rankStops(type, target, places, coords)[0] || null;
+}
+function rankStops(type, target, places, coords){
   const samples = sampleRoute(coords, 0.1);
   const total = samples.length ? samples[samples.length-1].km : 0;
   const t = Math.min(Math.max(target, 0.2), Math.max(total - 0.2, 0.2));
   const near = samples.filter(x => Math.abs(x.km - t) <= STOP_WINDOW_KM);
-  let best = null;
+  const ranked = [];
   places.filter(pl => STOP_TYPES[type].match(pl.tags)).forEach(pl => {
     let d = Infinity, at = t;
     near.forEach(x => {
@@ -3900,14 +3989,12 @@ function pickStop(type, target, places, coords){
     if(d > STOP_MAX_OFF_KM) return; // too far off this part of the route
     // Each km away from the chosen spot counts like 400 m of extra running.
     const score = Math.abs(at - t) * 0.4 + d * 2;
-    if(!best || score < best.score){
-      const tags = pl.tags;
-      best = {score, d, at, lat: pl.lat, lng: pl.lng, stop: {
-        type, name: tags.name || tags["name:latin"] || "", kind: STOP_TYPES[type].kind(tags), hours: ""
-      }};
-    }
+    const tags = pl.tags;
+    ranked.push({score, d, at, lat: pl.lat, lng: pl.lng, stop: {
+      type, name: tags.name || tags["name:latin"] || "", kind: STOP_TYPES[type].kind(tags), hours: ""
+    }});
   });
-  return best;
+  return ranked.sort((x, y) => x.score - y.score);
 }
 
 // Makes the route pass through a found place: the segment at that point is
@@ -3923,9 +4010,49 @@ async function insertStop(found){
   if(!coords.length) return;
   const a = route.waypoints[segIdx], b = route.waypoints[segIdx + 1];
   const p = {lat: found.lat, lng: found.lng, stop: found.stop};
-  const [s1, s2] = await Promise.all([fetchSegment(a, p, true), fetchSegment(p, b, true)]);
+  const [s1, s2] = await Promise.all([fetchSegment(a, p), fetchSegment(p, b)]);
+  if(s1.error || s2.error) return false; // no ferry-free path to this place
   route.waypoints.splice(segIdx + 1, 0, p);
   route.segments.splice(segIdx, 1, {...s1, pending: false}, {...s2, pending: false});
+  return true;
+}
+
+// Cuts "in and out" spurs at the route's ordinary points. A point that the
+// route must pass through can force it down a side street and back (for
+// example after a stop detour reaches the point from the other side). The
+// point is moved to where the spur starts and the spur is cut out. Stops
+// keep their detour, since going to the shop and back is the point.
+function trimSpurAt(i){
+  const A = route.segments[i-1].coords, B = route.segments[i].coords;
+  if(A.length < 2 || B.length < 2) return false;
+  // Distance from each point of A to the joint, and from the joint to each point of B.
+  const toEnd = new Array(A.length).fill(0);
+  for(let k = A.length - 2; k >= 0; k--) toEnd[k] = toEnd[k+1] + haversineKm(A[k], A[k+1]);
+  const fromStart = [0];
+  for(let k = 1; k < B.length; k++) fromStart.push(fromStart[k-1] + haversineKm(B[k-1], B[k]));
+  const limit = Math.min(1.5, 0.4 * (toEnd[0] + fromStart[fromStart.length-1]));
+  let best = null;
+  for(let ia = A.length - 1; ia >= 1 && toEnd[ia] <= limit; ia--){
+    for(let ib = 0; ib < B.length - 1 && fromStart[ib] <= limit; ib++){
+      const spur = toEnd[ia] + fromStart[ib];
+      if(spur < 0.06 || (best && spur <= best.spur)) continue;
+      if(haversineKm(A[ia], B[ib]) < 0.025) best = {ia, ib, spur};
+    }
+  }
+  if(!best) return false;
+  const joint = A[best.ia];
+  route.segments[i-1] = {...route.segments[i-1], coords: A.slice(0, best.ia + 1)};
+  route.segments[i] = {...route.segments[i], coords: [joint, ...B.slice(best.ib + 1)]};
+  route.waypoints[i] = {lat: joint[0], lng: joint[1]};
+  return true;
+}
+function trimSpurs(){
+  let n = 0;
+  for(let i = 1; i < route.waypoints.length - 1; i++){
+    if(route.waypoints[i].stop) continue;
+    if(route.segments[i-1] && route.segments[i] && !route.segments[i-1].pending && !route.segments[i].pending && trimSpurAt(i)) n++;
+  }
+  return n;
 }
 
 // Removes earlier stops of the given types, joining the route back up.
@@ -3933,9 +4060,11 @@ async function removeStops(types){
   for(let i = route.waypoints.length - 2; i >= 1; i--){
     const w = route.waypoints[i];
     if(!w.stop || !types.includes(w.stop.type)) continue;
-    const seg = await fetchSegment(route.waypoints[i-1], route.waypoints[i+1], true);
+    const seg = await fetchSegment(route.waypoints[i-1], route.waypoints[i+1]);
+    // If no new path is found, keep the old two halves joined (still on paths).
+    const joined = seg.error ? {coords: route.segments[i-1].coords.concat(route.segments[i].coords.slice(1)), straight: false} : seg;
     route.waypoints.splice(i, 1);
-    route.segments.splice(i - 1, 2, {...seg, pending: false});
+    route.segments.splice(i - 1, 2, {...joined, pending: false});
   }
 }
 
@@ -3953,11 +4082,16 @@ async function addStopsToRoute(wanted, knownPlaces){
     }else{
       // Pick every stop on the route as it was, then add them from the end
       // backwards so earlier detours don't shift the later ones.
-      const picks = wanted.map(w => ({w, found: pickStop(w.type, w.km, places, coords)}));
-      picks.filter(p => !p.found).forEach(p =>
-        notes.push(`No ${p.w.type === "food" ? "supermarket or kiosk" : "public toilet"} found near ${formatKm(p.w.km, 1)} km.`));
-      for(const p of picks.filter(p => p.found).reverse()) await insertStop(p.found);
+      // If the path to the best place can't be found (or needs a ferry), the
+      // next best is tried.
+      const picks = wanted.map(w => ({w, options: rankStops(w.type, w.km, places, coords).slice(0, 4)}));
+      for(const p of picks.slice().reverse()){
+        let ok = false;
+        for(const found of p.options){ if(await insertStop(found)){ ok = true; break; } }
+        if(!ok) notes.push(`No ${p.w.type === "food" ? "supermarket or kiosk" : "public toilet"} reachable near ${formatKm(p.w.km, 1)} km.`);
+      }
     }
+    trimSpurs();
   }finally{
     stops.busy = false;
     routeChanged();
@@ -4026,9 +4160,13 @@ function renderRouteStops(){
    times against the real path distance until it is within ~4% of the target. */
 const GEN_KM_KEY = "lobeokonomi-gen-km";
 const GEN_SHAPE_KEY = "lobeokonomi-gen-shape";
+const GEN_DIR_KEY = "lobeokonomi-gen-direction";
+const DIR_NAMES = {0: "North", 45: "North-east", 90: "East", 135: "South-east", 180: "South", 225: "South-west", 270: "West", 315: "North-west"};
 const gen = {
   busy: false,
   shape: localStorage.getItem(GEN_SHAPE_KEY) === "outback" ? "outback" : "loop",
+  // Chosen direction in degrees (0 = north), or null for any direction.
+  dir: (() => { const v = localStorage.getItem(GEN_DIR_KEY); return v !== null && v !== "" && DIR_NAMES[+v] ? +v : null; })(),
   start: null, km: null, bearing: null
 };
 
@@ -4041,20 +4179,14 @@ function offsetPoint(p, distKm, bearingDeg){
   return {lat: lat2/rad, lng: ((lng2/rad + 540) % 360) - 180};
 }
 
-// One foot-router request through all points. Returns {coords, km} or null.
+// One foot-router request through all points. Returns {coords, km, ferryKm}
+// or null if no route could be found.
 async function routeThrough(points){
-  try{
-    const path = points.map(p => `${p.lng.toFixed(6)},${p.lat.toFixed(6)}`).join(";");
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 15000);
-    const res = await fetch(`${FOOT_ROUTER}${path}?overview=full&geometries=geojson&steps=true`, {signal: ctrl.signal});
-    clearTimeout(timer);
-    if(!res.ok) return null;
-    const json = await res.json();
-    const r = json.routes && json.routes[0];
-    if(!r || !r.geometry || r.geometry.coordinates.length < 2) return null;
-    return {coords: r.geometry.coordinates.map(([lng, lat]) => roundLL([lat, lng])), km: r.distance / 1000, ferryKm: ferryKmOf(r)};
-  }catch(e){ return null; }
+  const path = points.map(p => `${p.lng.toFixed(6)},${p.lat.toFixed(6)}`).join(";");
+  const json = await routerGet(`${path}?overview=full&geometries=geojson&steps=true`);
+  const r = json && json.routes[0];
+  if(!r || !r.geometry || r.geometry.coordinates.length < 2) return null;
+  return {coords: r.geometry.coordinates.map(([lng, lat]) => roundLL([lat, lng])), km: r.distance / 1000, ferryKm: ferryKmOf(r)};
 }
 
 // Waypoints (start … start) for a shape of the given size and direction.
@@ -4097,7 +4229,7 @@ function removeSpurs(coords){
         (cells.get(cellKey(p, dx, dy)) || []).forEach(k => {
           if(k >= out.length - 2 || (cut >= 0 && k >= cut)) return;
           const back = cum[out.length-1] + haversineKm(out[out.length-1], p) - cum[k];
-          if(haversineKm(out[k], p) < 0.015 && back > 0.04 && back < maxSpur) cut = k;
+          if(haversineKm(out[k], p) < 0.025 && back > 0.06 && back < maxSpur) cut = k;
         });
       }
       if(cut >= 0){ out.length = cut + 1; cum.length = cut + 1; }
@@ -4177,8 +4309,9 @@ async function loopCandidate(start, target, bearing){
     }
     size *= target / Math.max(km, 0.1);
   }
-  best = best || bestFerry;
+  // Routes that need a ferry are never used.
   if(best) best.overlap = overlapShare(best.coords);
+  else if(bestFerry) return {ferryOnly: true};
   return best;
 }
 
@@ -4212,7 +4345,10 @@ async function generateRoute(newDirection){
     const start = (!route.waypoints.length && newDirection && gen.start) ? {lat: gen.start.lat, lng: gen.start.lng} : await genStartPoint();
     delete start.stop;
     gen.start = start; gen.km = target;
-    gen.bearing = Math.random() * 360;
+    // With a chosen direction, vary only a little around it.
+    gen.bearing = gen.dir === null ? Math.random() * 360 : (gen.dir + Math.random() * 20 - 10 + 360) % 360;
+    const spread = gen.dir === null ? [0, 120, 240] : [0, -25, 25];
+    const spreadMore = gen.dir === null ? [60, 180, 300] : [-45, 45, 0];
 
     let places = null, stopNote = "";
     // How well a route suits the wanted stops: a short detour to each, near
@@ -4225,16 +4361,20 @@ async function generateRoute(newDirection){
 
     let result = null; // {waypoints, segments}
     let foundKm = null;
-    let usesFerry = false;
+    let failReason = null; // "ferry" or "failed" when no usable route was found
     if(gen.shape === "loop"){
       // Try three directions at once and keep the one that is closest to the
       // length and repeats the least path.
-      const score = c => c.score ?? (c.score = Math.abs(c.km / target - 1) + 1.5 * c.overlap + (c.ferry ? 10 : 0) + stopPenalty(c.coords));
-      let tries = (await Promise.all([0, 120, 240].map(off => loopCandidate(start, target, (gen.bearing + off) % 360)))).filter(Boolean);
-      // If every direction needed a ferry (near water), try three more.
-      if(tries.length && tries.every(c => c.ferry)){
-        tries = tries.concat((await Promise.all([60, 180, 300].map(off => loopCandidate(start, target, (gen.bearing + off) % 360)))).filter(Boolean));
+      const score = c => c.score ?? (c.score = Math.abs(c.km / target - 1) + 1.5 * c.overlap + stopPenalty(c.coords));
+      let raw = await Promise.all(spread.map(off => loopCandidate(start, target, (gen.bearing + off + 360) % 360)));
+      let tries = raw.filter(c => c && !c.ferryOnly);
+      // If no direction worked (e.g. water in the way), try three more.
+      if(!tries.length){
+        const more = await Promise.all(spreadMore.map(off => loopCandidate(start, target, (gen.bearing + off + 360) % 360)));
+        raw = raw.concat(more);
+        tries = more.filter(c => c && !c.ferryOnly);
       }
+      if(!tries.length) failReason = raw.some(c => c && c.ferryOnly) ? "ferry" : "failed";
       // Look up shops/toilets along every candidate, so the direction can be
       // chosen with the stops in mind.
       if(wanted.length && tries.length){
@@ -4246,13 +4386,12 @@ async function generateRoute(newDirection){
       if(best){
         result = splitPath(best.coords, 6);
         foundKm = best.km;
-        usesFerry = best.ferry;
       }
     }else{
-      let best = null;
+      let best = null, sawFerry = false;
       // Up to four directions, until one gets there without a ferry.
-      for(const off of [0, 90, 180, 270]){
-        const bearing = (gen.bearing + off) % 360;
+      for(const off of (gen.dir === null ? [0, 90, 180, 270] : [0, -25, 25, -50])){
+        const bearing = (gen.bearing + off + 360) % 360;
         const unit = straightKm(shapePoints(start, 1, bearing));
         let size = target / unit / 1.3;
         let dirBest = null, failed = false;
@@ -4260,6 +4399,7 @@ async function generateRoute(newDirection){
           const pts = shapePoints(start, size, bearing);
           const res = await routeThrough(pts.slice(0, 2)); // the way back is the same path
           if(!res){ failed = true; break; }
+          if(res.ferryKm > 0.02) sawFerry = true;
           const km = res.km * 2;
           if(res.ferryKm <= 0.02 && (!dirBest || Math.abs(km - target) < Math.abs(dirBest.km - target))) dirBest = {pts, km};
           if(dirBest && Math.abs(dirBest.km / target - 1) < 0.04) break;
@@ -4269,27 +4409,29 @@ async function generateRoute(newDirection){
         if(failed || (best && Math.abs(best.km / target - 1) < 0.1)) break;
       }
       if(best){
-        const out = await fetchSegment(best.pts[0], best.pts[1], true);
-        result = {
-          waypoints: best.pts.map(p => ({lat: p.lat, lng: p.lng})),
-          segments: [{...out, pending: false}, {coords: out.coords.slice().reverse(), straight: out.straight, pending: false}]
-        };
-        foundKm = best.km;
-      }
+        const out = await fetchSegment(best.pts[0], best.pts[1]);
+        if(out.error) failReason = out.error;
+        else{
+          result = {
+            waypoints: best.pts.map(p => ({lat: p.lat, lng: p.lng})),
+            segments: [{...out, pending: false}, {coords: out.coords.slice().reverse(), straight: false, pending: false}]
+          };
+          foundKm = best.km;
+        }
+      }else failReason = sawFerry ? "ferry" : "failed";
     }
 
     if(!result){
-      // No path-finding available: a straight-line shape of the right length.
-      const unit = straightKm(shapePoints(start, 1, gen.bearing));
-      const pts = shapePoints(start, target / unit, gen.bearing);
-      result = {
-        waypoints: pts.map(p => ({lat: p.lat, lng: p.lng})),
-        segments: pts.slice(1).map((p, i) => ({coords: [roundLL([pts[i].lat, pts[i].lng]), roundLL([p.lat, p.lng])], straight: true, pending: false}))
-      };
-      hint.textContent = "Couldn't reach the path finder, so this is a straight-line route. Try again when online.";
+      // Never a straight-line or ferry route: leave the map as it was.
+      setRouteStatus(null);
+      hint.textContent = failReason === "ferry"
+        ? "Couldn't find a route here without a ferry crossing. Try another direction or length."
+        : "The route service didn't answer. Try again in a moment.";
+      return;
     }
     route.waypoints = result.waypoints;
     route.segments = result.segments;
+    trimSpurs();
     document.getElementById("routeNameInput").value = "";
     routeChanged();
     route.map.fitBounds(L.latLngBounds(routeCoords()), {padding: [30, 30]});
@@ -4302,11 +4444,11 @@ async function generateRoute(newDirection){
     if(foundKm !== null){
       const km = coordsKm(routeCoords());
       const withStops = wanted.length && route.waypoints.some(w => w.stop);
-      hint.textContent = stopNote ? stopNote : withStops ? `${formatKm(km, 1)} km. Stops: ${stopsSummary()}.` : usesFerry
-        ? "Couldn't find a loop here without a ferry crossing. Try another, or move the start away from the water."
+      hint.textContent = stopNote ? stopNote : withStops ? `${formatKm(km, 1)} km. Stops: ${stopsSummary()}.`
         : Math.abs(km / fullTarget - 1) > 0.1
         ? `Closest found: ${formatKm(km, 1)} km. Try another, or drag a point to adjust.`
-        : "Not quite right? Try another direction, or drag a point to adjust.";
+        : gen.dir === null ? "Not quite right? Try another direction, or drag a point to adjust."
+        : "Not quite right? Try another, or drag a point to adjust.";
     }
     document.querySelector('.page[data-key="routes"]').scrollTo({top: 0, behavior: "smooth"});
   }finally{
@@ -4316,6 +4458,10 @@ async function generateRoute(newDirection){
   }
 }
 
+function renderGenDir(){
+  document.querySelectorAll("#genDirGrid [data-dir]").forEach(b => b.classList.toggle("active", (b.dataset.dir === "" ? null : +b.dataset.dir) === gen.dir));
+  document.getElementById("genDirLabel").textContent = gen.dir === null ? "Any" : DIR_NAMES[gen.dir];
+}
 function renderGenShape(){
   document.querySelectorAll("#genShapeSeg [data-shape]").forEach(b => b.classList.toggle("active", b.dataset.shape === gen.shape));
 }
@@ -4342,6 +4488,12 @@ function renderGenChips(){
     generateRoute(false);
   });
   document.getElementById("genAgainBtn").addEventListener("click", () => generateRoute(true));
+  document.querySelectorAll("#genDirGrid [data-dir]").forEach(b => b.addEventListener("click", () => {
+    gen.dir = b.dataset.dir === "" ? null : +b.dataset.dir;
+    localStorage.setItem(GEN_DIR_KEY, b.dataset.dir);
+    renderGenDir();
+  }));
+  renderGenDir();
   renderGenShape();
   renderGenChips();
 })();
@@ -4364,11 +4516,6 @@ document.getElementById("routeGpxBtn").addEventListener("click", exportRouteGpx)
 document.getElementById("routeGarminBtn").addEventListener("click", sendRouteToGarmin);
 document.getElementById("routeSaveBtn").addEventListener("click", saveCurrentRoute);
 document.getElementById("routeNameInput").addEventListener("keydown", e => { if(e.key === "Enter") saveCurrentRoute(); });
-document.querySelectorAll("#routeModeSeg [data-mode]").forEach(b => b.addEventListener("click", () => {
-  route.mode = b.dataset.mode;
-  localStorage.setItem(ROUTE_MODE_KEY, route.mode);
-  renderRouteMode();
-}));
 (() => {
   const paceField = document.getElementById("routePaceInput");
   paceField.value = localStorage.getItem(ROUTE_PACE_KEY) || "";
@@ -4379,7 +4526,6 @@ document.querySelectorAll("#routeModeSeg [data-mode]").forEach(b => b.addEventLi
     drawRoute();
   });
 })();
-renderRouteMode();
 renderSavedRoutes();
 drawRoute();
 
