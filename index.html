@@ -376,7 +376,8 @@
   .range-bar .segmented{flex:1;}
   .range-bar .icon-btn{width:46px;height:46px;background:var(--surface);color:var(--text);border:1px solid var(--border);}
   .weeks-stepper{display:flex;align-items:center;gap:8px;margin:10px 4px 0;font-size:.85rem;color:var(--muted);}
-  .weeks-stepper[hidden]{display:none;}
+  /* The row always keeps its height, so the charts don't jump when All is picked. */
+  .weeks-stepper.off .step-btn, .weeks-stepper.off input{visibility:hidden;}
   .weeks-stepper span{margin-right:auto;}
   .weeks-stepper .step-btn{width:40px;height:38px;border-radius:9px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:1.2rem;font-weight:600;cursor:pointer;}
   .weeks-stepper input{width:64px;height:38px;text-align:center;border-radius:9px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:.95rem;font-weight:600;font-variant-numeric:tabular-nums;}
@@ -684,18 +685,18 @@
     <div class="wrap">
       <div class="range-bar">
         <div class="segmented" id="chartRangeSeg" role="group" aria-label="Chart range">
-          <button data-range="weeks" id="weeksRangeBtn">12W</button>
-          <button data-range="6m">6M</button>
-          <button data-range="1y">1Y</button>
+          <button data-range="w" id="rangeBtnW">12W</button>
+          <button data-range="m" id="rangeBtnM">6M</button>
+          <button data-range="y" id="rangeBtnY">1Y</button>
           <button data-range="all">All</button>
         </div>
         <button class="icon-btn" id="openChartSettingsBtn" aria-label="Custom chart range" title="Custom range"><svg class="icon"><use href="#i-settings"/></svg></button>
       </div>
-      <div class="weeks-stepper" id="weeksStepper" hidden>
-        <span>Weeks</span>
-        <button type="button" class="step-btn" id="weeksMinus" aria-label="Fewer weeks">−</button>
-        <input type="number" id="weeksInput" inputmode="numeric" min="1" max="520" step="1" aria-label="Number of weeks">
-        <button type="button" class="step-btn" id="weeksPlus" aria-label="More weeks">+</button>
+      <div class="weeks-stepper" id="rangeStepper">
+        <span id="rangeStepperLabel">Weeks</span>
+        <button type="button" class="step-btn" id="rangeMinus" aria-label="Fewer">−</button>
+        <input type="number" id="rangeInput" inputmode="numeric" min="1" step="1" aria-label="Number">
+        <button type="button" class="step-btn" id="rangePlus" aria-label="More">+</button>
       </div>
       <p class="range-label" id="chartRangeLabel"></p>
 
@@ -1171,7 +1172,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-11.1";
+const APP_VERSION = "2026-12-11.2";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -1187,22 +1188,40 @@ let logWeeksLimit = localStorage.getItem(LOG_WEEKS_LIMIT_KEY) || "12";
 // like a big jump) or just the week before.
 const LIMIT_MODE_KEY = "lobeokonomi-limit-mode";
 let limitMode = localStorage.getItem(LIMIT_MODE_KEY) === "last" ? "last" : "max4";
-// chartRange.weeks set = "the last N weeks", which moves along with the calendar.
-// Otherwise from/to are fixed Mondays (null = open end).
-const CHART_WEEKS_KEY = "lobeokonomi-chart-weeks";
-let chartWeeks = Math.min(520, Math.max(1, parseInt(localStorage.getItem(CHART_WEEKS_KEY), 10) || 12));
+// chartRange.unit + n = "the last N weeks/months/years", which moves along with the
+// calendar. Otherwise from/to are fixed Mondays (null = open end, both null = all).
+const CHART_COUNTS_KEY = "lobeokonomi-chart-counts";
+const RANGE_UNITS = {
+  w: {label: "Weeks", short: "W", max: 520, def: 12, weeks: n => n},
+  m: {label: "Months", short: "M", max: 120, def: 6, weeks: n => Math.round(n*52/12)},
+  y: {label: "Years", short: "Y", max: 20, def: 1, weeks: n => n*52},
+};
+function clampCount(unit, n){ return Math.min(RANGE_UNITS[unit].max, Math.max(1, Math.round(n) || 1)); }
+let chartCounts = (() => {
+  const c = {w: 12, m: 6, y: 1};
+  try{
+    const saved = JSON.parse(localStorage.getItem(CHART_COUNTS_KEY)) || {};
+    for(const u in c) if(saved[u]) c[u] = clampCount(u, saved[u]);
+    const oldWeeks = parseInt(localStorage.getItem("lobeokonomi-chart-weeks"), 10);
+    if(!saved.w && oldWeeks) c.w = clampCount("w", oldWeeks);
+  }catch(e){}
+  return c;
+})();
 let chartRange = (() => {
   try{
     const saved = JSON.parse(localStorage.getItem(CHART_RANGE_KEY));
     if(saved && typeof saved === "object"){
-      if(saved.weeks) return {from: null, to: null, weeks: Math.min(520, Math.max(1, saved.weeks|0))};
+      if(saved.weeks) return {from: null, to: null, unit: "w", n: clampCount("w", saved.weeks)};
+      if(saved.unit && RANGE_UNITS[saved.unit]) return {from: null, to: null, unit: saved.unit, n: clampCount(saved.unit, saved.n)};
       return {from: saved.from || null, to: saved.to || null};
     }
   }catch(e){}
-  return {from: null, to: null, weeks: 12};
+  return {from: null, to: null, unit: "w", n: 12};
 })();
+if(chartRange.unit) chartCounts[chartRange.unit] = chartRange.n;
+function unitFrom(unit, n){ return addDays(CURRENT_WEEK_START, -7*(RANGE_UNITS[unit].weeks(n)-1)); }
 function chartFrom(){
-  return chartRange.weeks ? addDays(CURRENT_WEEK_START, -7*(chartRange.weeks-1)) : chartRange.from;
+  return chartRange.unit ? unitFrom(chartRange.unit, chartRange.n) : chartRange.from;
 }
 
 // --- Strava integration: see worker/strava-worker.js ---
@@ -2049,58 +2068,68 @@ function renderCharts(){
   renderChartRangeControls();
 }
 
-// Quick ranges on the Charts page. They always run up to the current week.
-const QUICK_RANGES = {"6m": 26, "1y": 52, "all": null};
-function quickRangeFrom(key){
-  const weeks = QUICK_RANGES[key];
-  return weeks === null ? null : addDays(CURRENT_WEEK_START, -7*(weeks-1));
-}
+// Range buttons on the Charts page: last N weeks / months / years (N adjustable), or all.
 function renderChartRangeControls(){
   let activeKey = null;
-  if(chartRange.weeks) activeKey = "weeks";
+  if(chartRange.unit) activeKey = chartRange.unit;
   else if(!chartRange.to){
-    // An older saved 12-week range (a fixed Monday) counts as the weeks button.
-    if(chartRange.from === addDays(CURRENT_WEEK_START, -7*(chartWeeks-1))){
-      activeKey = "weeks";
-      chartRange = {from: null, to: null, weeks: chartWeeks};
-      localStorage.setItem(CHART_RANGE_KEY, JSON.stringify(chartRange));
+    if(!chartRange.from) activeKey = "all";
+    else{
+      // An older saved range that starts on a fixed Monday: turn it into a moving one if it matches.
+      const u = Object.keys(RANGE_UNITS).find(u => unitFrom(u, chartCounts[u]) === chartRange.from);
+      if(u){
+        activeKey = u;
+        chartRange = {from: null, to: null, unit: u, n: chartCounts[u]};
+        localStorage.setItem(CHART_RANGE_KEY, JSON.stringify(chartRange));
+      }
     }
-    else activeKey = Object.keys(QUICK_RANGES).find(k => quickRangeFrom(k) === chartRange.from) || null;
   }
-  const shownWeeks = chartRange.weeks || chartWeeks;
-  document.getElementById("weeksRangeBtn").textContent = shownWeeks + "W";
-  document.getElementById("weeksStepper").hidden = activeKey !== "weeks";
-  const wi = document.getElementById("weeksInput");
-  if(document.activeElement !== wi) wi.value = shownWeeks;
+  for(const u in RANGE_UNITS) document.getElementById("rangeBtn" + u.toUpperCase()).textContent = chartCounts[u] + RANGE_UNITS[u].short;
   document.querySelectorAll("#chartRangeSeg [data-range]").forEach(b => b.classList.toggle("active", b.dataset.range === activeKey));
+  const stepper = document.getElementById("rangeStepper");
+  const isUnit = !!RANGE_UNITS[activeKey];
+  stepper.classList.toggle("off", !isUnit);
+  document.getElementById("rangeStepperLabel").textContent =
+    isUnit ? RANGE_UNITS[activeKey].label : activeKey === "all" ? "All runs" : "Custom range";
+  const inp = document.getElementById("rangeInput");
+  if(isUnit){
+    inp.max = RANGE_UNITS[activeKey].max;
+    if(document.activeElement !== inp) inp.value = chartCounts[activeKey];
+  }
   const range = getChartWeekRange();
   document.getElementById("chartRangeLabel").textContent = range.length
-    ? `${formatDayMonth(range[0], true)} – ${formatDayMonth(addDays(range[range.length-1], 6), true)}${activeKey ? "" : " · custom range"}`
+    ? `${formatDayMonth(range[0], true)} – ${formatDayMonth(addDays(range[range.length-1], 6), true)}`
     : "";
 }
-function setChartWeeks(n){
-  n = Math.min(520, Math.max(1, Math.round(n) || 1));
-  chartWeeks = n;
-  localStorage.setItem(CHART_WEEKS_KEY, String(n));
-  chartRange = {from: null, to: null, weeks: n};
+function setChartUnit(unit, n){
+  n = clampCount(unit, n);
+  chartCounts[unit] = n;
+  localStorage.setItem(CHART_COUNTS_KEY, JSON.stringify(chartCounts));
+  chartRange = {from: null, to: null, unit, n};
   localStorage.setItem(CHART_RANGE_KEY, JSON.stringify(chartRange));
   renderSettingsInputs();
   renderCharts();
 }
-document.getElementById("weeksMinus").addEventListener("click", () => setChartWeeks(chartWeeks - 1));
-document.getElementById("weeksPlus").addEventListener("click", () => setChartWeeks(chartWeeks + 1));
-document.getElementById("weeksInput").addEventListener("input", e => {
-  const n = parseInt(e.target.value, 10);
-  if(n >= 1 && n <= 520) setChartWeeks(n);
+document.getElementById("rangeMinus").addEventListener("click", () => {
+  if(chartRange.unit) setChartUnit(chartRange.unit, chartRange.n - 1);
 });
-document.getElementById("weeksInput").addEventListener("change", e => {
-  setChartWeeks(parseInt(e.target.value, 10) || chartWeeks);
-  e.target.value = chartWeeks;
+document.getElementById("rangePlus").addEventListener("click", () => {
+  if(chartRange.unit) setChartUnit(chartRange.unit, chartRange.n + 1);
+});
+document.getElementById("rangeInput").addEventListener("input", e => {
+  const n = parseInt(e.target.value, 10);
+  if(chartRange.unit && n >= 1 && n <= RANGE_UNITS[chartRange.unit].max) setChartUnit(chartRange.unit, n);
+});
+document.getElementById("rangeInput").addEventListener("change", e => {
+  if(!chartRange.unit) return;
+  setChartUnit(chartRange.unit, parseInt(e.target.value, 10) || chartRange.n);
+  e.target.value = chartRange.n;
 });
 document.querySelectorAll("#chartRangeSeg [data-range]").forEach(btn => {
   btn.addEventListener("click", () => {
-    if(btn.dataset.range === "weeks"){ setChartWeeks(chartWeeks); return; }
-    chartRange = {from: quickRangeFrom(btn.dataset.range), to: null};
+    const u = btn.dataset.range;
+    if(RANGE_UNITS[u]){ setChartUnit(u, chartCounts[u]); return; }
+    chartRange = {from: null, to: null};
     localStorage.setItem(CHART_RANGE_KEY, JSON.stringify(chartRange));
     renderSettingsInputs();
     renderCharts();
@@ -4803,13 +4832,13 @@ document.getElementById("logWeeksLimit").addEventListener("change", e => {
   document.getElementById("chartFromDate").addEventListener(evt, e => {
     if(!e.target.value) return;
     chartRange.from = toMonday(e.target.value);
-    if(chartRange.weeks){ delete chartRange.weeks; chartRange.to = null; }
+    if(chartRange.unit){ delete chartRange.unit; delete chartRange.n; chartRange.to = null; }
     localStorage.setItem(CHART_RANGE_KEY, JSON.stringify(chartRange));
     renderCharts();
   });
   document.getElementById("chartToDate").addEventListener(evt, e => {
     if(!e.target.value) return;
-    if(chartRange.weeks){ chartRange.from = chartFrom(); delete chartRange.weeks; }
+    if(chartRange.unit){ chartRange.from = chartFrom(); delete chartRange.unit; delete chartRange.n; }
     chartRange.to = toMonday(e.target.value);
     localStorage.setItem(CHART_RANGE_KEY, JSON.stringify(chartRange));
     renderCharts();
