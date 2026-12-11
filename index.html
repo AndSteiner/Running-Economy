@@ -379,6 +379,7 @@
   /* The row always keeps its height, so the charts don't jump when All is picked. */
   .weeks-stepper.off .step-btn, .weeks-stepper.off input{visibility:hidden;}
   .weeks-stepper span{margin-right:auto;}
+  .weeks-stepper .step-btn:disabled{opacity:.35;cursor:default;}
   .weeks-stepper .step-btn{width:40px;height:38px;border-radius:9px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:1.2rem;font-weight:600;cursor:pointer;}
   .weeks-stepper input{width:64px;height:38px;text-align:center;border-radius:9px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:.95rem;font-weight:600;font-variant-numeric:tabular-nums;}
   .range-label{margin:8px 4px 12px;font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums;}
@@ -1172,7 +1173,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-11.2";
+const APP_VERSION = "2026-12-11.3";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -2093,7 +2094,10 @@ function renderChartRangeControls(){
     isUnit ? RANGE_UNITS[activeKey].label : activeKey === "all" ? "All runs" : "Custom range";
   const inp = document.getElementById("rangeInput");
   if(isUnit){
-    inp.max = RANGE_UNITS[activeKey].max;
+    const max = dataMaxCount(activeKey);
+    inp.max = max;
+    document.getElementById("rangePlus").disabled = chartCounts[activeKey] >= max;
+    document.getElementById("rangeMinus").disabled = chartCounts[activeKey] <= 1;
     if(document.activeElement !== inp) inp.value = chartCounts[activeKey];
   }
   const range = getChartWeekRange();
@@ -2101,8 +2105,17 @@ function renderChartRangeControls(){
     ? `${formatDayMonth(range[0], true)} – ${formatDayMonth(addDays(range[range.length-1], 6), true)}`
     : "";
 }
+// The most of a unit worth choosing: just enough to cover all logged weeks.
+function dataMaxCount(unit){
+  const have = getWeekRange().length;
+  if(!have) return 1;
+  const u = RANGE_UNITS[unit];
+  let n = 1;
+  while(n < u.max && u.weeks(n) < have) n++;
+  return n;
+}
 function setChartUnit(unit, n){
-  n = clampCount(unit, n);
+  n = Math.min(clampCount(unit, n), dataMaxCount(unit));
   chartCounts[unit] = n;
   localStorage.setItem(CHART_COUNTS_KEY, JSON.stringify(chartCounts));
   chartRange = {from: null, to: null, unit, n};
@@ -2118,7 +2131,7 @@ document.getElementById("rangePlus").addEventListener("click", () => {
 });
 document.getElementById("rangeInput").addEventListener("input", e => {
   const n = parseInt(e.target.value, 10);
-  if(chartRange.unit && n >= 1 && n <= RANGE_UNITS[chartRange.unit].max) setChartUnit(chartRange.unit, n);
+  if(chartRange.unit && n >= 1 && n <= dataMaxCount(chartRange.unit)) setChartUnit(chartRange.unit, n);
 });
 document.getElementById("rangeInput").addEventListener("change", e => {
   if(!chartRange.unit) return;
