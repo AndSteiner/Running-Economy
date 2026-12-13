@@ -249,6 +249,13 @@
   .kv .label{font-size:.7rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;}
   .kv .value{font-size:1.12rem;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em;}
   .hero-card .hint{text-align:center;}
+  .hero-stats{gap:16px;}
+  .hero-stats .kv .value{font-size:clamp(1.1rem, 5.2vw, 1.3rem);white-space:nowrap;}
+  .hero-tiles .value{white-space:nowrap;}
+  .hero-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px;}
+  .hero-tiles .tile{background:var(--surface-2);border-radius:var(--radius-sm);padding:10px 12px;min-width:0;}
+  .hero-tiles .label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .hero-tiles .sub-of{text-transform:none;letter-spacing:0;font-weight:500;}
   @media(min-width:600px){
     .hero{justify-content:center;gap:48px;}
     .hero-stats{flex:0 1 auto;}
@@ -610,9 +617,11 @@
           <div class="hero-stats">
             <div class="kv"><div class="label">Target</div><div class="value" id="goalValue">–</div></div>
             <div class="kv"><div class="label">Remaining</div><div class="value" id="totalLeft">–</div></div>
-            <div class="kv"><div class="label">Change</div><div class="value" id="weekChange">–</div><div class="sub-of" id="weekChangeNote"></div></div>
-            <div class="kv"><div class="label">Time</div><div class="value" id="totalTime">–</div></div>
           </div>
+        </div>
+        <div class="hero-tiles">
+          <div class="kv tile"><div class="label">Change</div><div class="value"><span id="weekChange">–</span> <span class="sub-of" id="weekChangeNote"></span></div></div>
+          <div class="kv tile"><div class="label">Time</div><div class="value" id="totalTime">–</div></div>
         </div>
         <p class="hint" id="goalNote"></p>
 
@@ -1179,7 +1188,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-13.1";
+const APP_VERSION = "2026-12-13.2";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -1241,7 +1250,7 @@ const STRINGS = {
   log_empty: "No weeks yet. Connect Strava in Settings to fetch your runs.",
   log_empty_connected: "No runs recorded yet. Tap \"Fetch new runs\" in Settings.",
   log_in_progress: "in progress",
-  goal_note: "Target: 10% above {base} ({goal} km).",
+  goal_note: "Target: 10% above {base}.",
   goal_note_none: "No target yet: there are no earlier weeks to compare with.",
   trips_empty: "No runs this week yet.",
   trips_empty_connected: "No runs recorded this week.",
@@ -1690,7 +1699,7 @@ function updateTripStats(){
     goal !== null && goal > 0 ? `${Math.floor(total / goal * 100)}% of target` : "";
   const change = weekChangePct(total, baselineFor(viewedWeekStart));
   const changeEl = document.getElementById("weekChange");
-  document.getElementById("weekChangeNote").textContent = change === null ? "" : "limit +10%";
+  document.getElementById("weekChangeNote").textContent = change === null ? "" : "/ +10%";
   if(change === null){ changeEl.textContent = "–"; changeEl.style.color = ""; }
   else{
     changeEl.textContent = formatPct(change);

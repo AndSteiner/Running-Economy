@@ -1,4 +1,4 @@
-const CACHE_NAME = "running-economy-cache-v38";
+const CACHE_NAME = "running-economy-cache-v39";
 const APP_SHELL = [
   "./",
   "./index.html",
