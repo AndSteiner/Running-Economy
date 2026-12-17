@@ -981,6 +981,31 @@
       <button class="icon-btn" data-close-sheet aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
     </div>
 
+    <div class="group-label">Sync</div>
+    <div class="card">
+      <p class="sub" style="margin:0;">Keep runs, routes and settings in PocketBase on your home server, so every device has the same data. Same login as Maddagbog.</p>
+      <div id="pbSetup">
+        <div class="field" style="margin-top:12px;">
+          <label for="pbUrlInput">PocketBase address</label>
+          <input type="url" id="pbUrlInput" placeholder="https://db.amsteiner.dk" autocomplete="url" inputmode="url">
+        </div>
+        <div class="field">
+          <label for="pbEmailInput">Email</label>
+          <input type="email" id="pbEmailInput" autocomplete="username">
+        </div>
+        <div class="field">
+          <label for="pbPasswordInput">Password</label>
+          <input type="password" id="pbPasswordInput" autocomplete="current-password">
+        </div>
+        <div class="actions-row"><button class="btn" id="pbLoginBtn">Log in and sync</button></div>
+      </div>
+      <div class="actions-row" id="pbConnectedRow" hidden>
+        <button class="btn secondary small" id="pbSyncBtn">Sync now</button>
+        <button class="btn danger small" id="pbLogoutBtn">Log out</button>
+      </div>
+      <p class="hint" id="pbStatus"></p>
+    </div>
+
     <div class="group-label">Garmin</div>
     <div class="card">
       <p class="sub" style="margin:0;">Fetch runs from Garmin Connect through your Home Assistant (needs the Garmin Connect integration there).</p>
@@ -1438,7 +1463,98 @@ function loadData(){
 let data = loadData();
 
 function saveData(){
+  data._savedAt = Date.now();
   localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  cloudSchedulePush();
+}
+
+/* ---------- Cloud sync (PocketBase on the home server) ----------
+   The whole data object is also kept in PocketBase (collection app_data, one
+   record per user and app), so every device has the same runs, routes and
+   settings. localStorage stays the fast local copy and works offline.
+   Newest wins, judged by data._savedAt. The login is PocketBase's own and is
+   shared with Maddagbog on this device (same site, same browser storage). */
+const PB_SDK = "https://cdn.jsdelivr.net/npm/pocketbase@0.29.0/dist/pocketbase.es.mjs";
+const PB_URL_KEY = "re.pbUrl";
+const PB_APP = "running-economy";
+let pbClient = null, pbRecordId = null, pbUnsub = null, pbPushTimer = null, pbStatus = "";
+const cloudUrl = () => localStorage.getItem(PB_URL_KEY) || localStorage.getItem("md.pbUrl") || "";
+async function cloudClient(url = cloudUrl()){
+  if(!url) return null;
+  if(pbClient && pbClient.baseURL === url) return pbClient;
+  const { default: PocketBase } = await import(PB_SDK);
+  pbClient = new PocketBase(url);
+  pbClient.autoCancellation(false);
+  return pbClient;
+}
+const cloudReady = () => !!(pbClient && pbClient.authStore.isValid);
+function setCloudStatus(msg){ pbStatus = msg; const el = document.getElementById("pbStatus"); if(el) el.textContent = msg; }
+function adoptRemote(remote){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(remote));
+  data = loadData();
+  renderAll();
+}
+async function cloudPull(){
+  if(!cloudReady()) return;
+  const me = pbClient.authStore.record?.id;
+  const list = await pbClient.collection("app_data").getList(1, 1, { filter: pbClient.filter("app = {:app}", { app: PB_APP }) });
+  const rec = list.items[0];
+  if(!rec){
+    if(!data._savedAt){ data._savedAt = Date.now(); localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); }
+    pbRecordId = (await pbClient.collection("app_data").create({ user: me, app: PB_APP, data })).id;
+    setCloudStatus("Synced: this device's data was copied to the server.");
+    return;
+  }
+  pbRecordId = rec.id;
+  const remoteAt = rec.data?._savedAt || 0, localAt = data._savedAt || 0;
+  if(remoteAt > localAt) adoptRemote(rec.data);
+  else if(localAt > remoteAt) await cloudPush();
+  setCloudStatus(`Synced with ${pbClient.baseURL} as ${pbClient.authStore.record?.email || ""}.`);
+}
+async function cloudPush(){
+  if(!cloudReady()) return;
+  try{
+    if(pbRecordId) await pbClient.collection("app_data").update(pbRecordId, { data });
+    else await cloudPull();
+    setCloudStatus(`Synced with ${pbClient.baseURL} as ${pbClient.authStore.record?.email || ""}.`);
+  }catch(e){
+    console.warn("Cloud sync failed:", e);
+    setCloudStatus("Couldn't reach the server – saved on this device, will sync later.");
+  }
+}
+function cloudSchedulePush(){
+  if(!cloudReady()) return;
+  clearTimeout(pbPushTimer);
+  pbPushTimer = setTimeout(cloudPush, 1500);
+}
+async function cloudStart(){
+  try{
+    const c = await cloudClient();
+    if(!c || !c.authStore.isValid) { renderCloudCard(); return; }
+    await c.collection("users").authRefresh();
+    await cloudPull();
+    if(pbUnsub){ try{ pbUnsub(); }catch(e){} }
+    pbUnsub = await c.collection("app_data").subscribe("*", ev => {
+      if(ev.action === "delete" || ev.record.app !== PB_APP) return;
+      pbRecordId = ev.record.id;
+      if((ev.record.data?._savedAt || 0) > (data._savedAt || 0)) adoptRemote(ev.record.data);
+    });
+  }catch(e){
+    console.warn("Cloud sync start failed:", e);
+    if(e?.status === 401 || e?.status === 403) pbClient?.authStore.clear();
+    setCloudStatus(e?.status === 401 ? "Login expired – log in again." : "Couldn't reach the server – using the data on this device.");
+  }
+  renderCloudCard();
+}
+function renderCloudCard(){
+  const on = cloudReady();
+  const setup = document.getElementById("pbSetup"), row = document.getElementById("pbConnectedRow");
+  if(!setup) return;
+  setup.hidden = on; row.hidden = !on;
+  const u = document.getElementById("pbUrlInput");
+  if(!u.value) u.value = cloudUrl() || "https://db.amsteiner.dk";
+  if(!on && !pbStatus) setCloudStatus("Not connected – data is only on this device.");
+  else setCloudStatus(pbStatus);
 }
 function ensureWeek(weekStart){
   if(!data.tripsByWeek[weekStart]){
@@ -5153,6 +5269,38 @@ applyPageOrder();
 updatePageChrome();
 renderPageOrderList();
 renderAll();
+
+document.getElementById("pbLoginBtn").addEventListener("click", async () => {
+  const url = document.getElementById("pbUrlInput").value.trim().replace(/\/+$/, "");
+  const email = document.getElementById("pbEmailInput").value.trim();
+  const pw = document.getElementById("pbPasswordInput").value;
+  if(!url || !email || !pw){ setCloudStatus("Fill in address, email and password."); return; }
+  setCloudStatus("Logging in…");
+  try{
+    const c = await cloudClient(url);
+    await c.collection("users").authWithPassword(email, pw);
+    localStorage.setItem(PB_URL_KEY, url);
+    document.getElementById("pbPasswordInput").value = "";
+    await cloudStart();
+  }catch(e){
+    console.warn(e);
+    setCloudStatus(e?.status === 400 ? "Wrong email or password." : "Couldn't reach PocketBase at that address.");
+  }
+});
+document.getElementById("pbSyncBtn").addEventListener("click", () => cloudPull().catch(e => setCloudStatus("Sync failed: " + (e?.message || e))));
+document.getElementById("pbLogoutBtn").addEventListener("click", () => {
+  if(!confirm("Log out of sync on this device? (Maddagbog on this device is logged out too.) Your data stays on the device and on the server.")) return;
+  try{ pbUnsub && pbUnsub(); }catch(e){}
+  pbUnsub = null; pbRecordId = null;
+  pbClient?.authStore.clear();
+  localStorage.removeItem(PB_URL_KEY);
+  pbStatus = "";
+  renderCloudCard();
+});
+document.addEventListener("visibilitychange", () => {
+  if(document.visibilityState === "visible") cloudPull().catch(() => {});
+});
+cloudStart();
 renderStravaStatus();
 renderGarminStatus();
 renderOnlineState();
