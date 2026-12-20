@@ -460,6 +460,7 @@
   .celebrate-km span{font-size:.95rem;font-weight:600;color:var(--muted);}
   .celebrate-sub{margin:0 0 18px;color:var(--muted);font-size:.92rem;line-height:1.4;}
   .celebrate-card .btn{width:100%;}
+  #ring{cursor:pointer;}
   @media(prefers-reduced-motion:reduce){
     .celebrate-card,.celebrate{transition:none;} .celebrate-badge{animation:none;}
     .sheet, .sheet-overlay, .ring-fill{transition:none;}
@@ -1231,7 +1232,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-20.1";
+const APP_VERSION = "2026-12-20.2";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -1813,11 +1814,19 @@ function renderTrips(){
 const RING_CIRCUMFERENCE = 2 * Math.PI * 52;
 // A one-time celebration per week, the first time this week's total reaches the target.
 const CELEBRATED_KEY = "lobeokonomi-celebrated-week";
+// The week only counts as celebrated once the card is closed with the button, so an
+// app update reload right after opening doesn't swallow it.
+// One-time reset so the first version's too-quick celebration is shown again.
+if(!localStorage.getItem("lobeokonomi-celebrate-reset-2")){
+  localStorage.removeItem(CELEBRATED_KEY);
+  localStorage.setItem("lobeokonomi-celebrate-reset-2", "1");
+}
+let celebrationTimer = null;
 function maybeCelebrateWeek(total, goal){
   if(localStorage.getItem(CELEBRATED_KEY) === CURRENT_WEEK_START) return;
-  localStorage.setItem(CELEBRATED_KEY, CURRENT_WEEK_START);
+  if(document.querySelector(".celebrate") || celebrationTimer) return;
   // Let the page settle first (sync, first paint) before the party starts.
-  setTimeout(() => showCelebration(total, goal), 400);
+  celebrationTimer = setTimeout(() => { celebrationTimer = null; showCelebration(total, goal); }, 700);
 }
 function showCelebration(total, goal){
   document.querySelector(".celebrate")?.remove();
@@ -1835,12 +1844,18 @@ function showCelebration(total, goal){
   document.body.appendChild(wrap);
   requestAnimationFrame(() => wrap.classList.add("show"));
   let stop = false;
+  const shownAt = Date.now();
   const close = () => {
     stop = true;
+    localStorage.setItem(CELEBRATED_KEY, CURRENT_WEEK_START);
     wrap.classList.remove("show");
     setTimeout(() => wrap.remove(), 300);
   };
-  wrap.addEventListener("click", close);
+  wrap.querySelector(".btn").addEventListener("click", e => { e.stopPropagation(); close(); });
+  // Tapping outside the card also closes it, but not in the first few seconds.
+  wrap.addEventListener("click", e => {
+    if(!e.target.closest(".celebrate-card") && Date.now() - shownAt > 3000) close();
+  });
   if(navigator.vibrate) try{ navigator.vibrate([30, 40, 60]); }catch(e){}
   if(matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
@@ -1861,9 +1876,9 @@ function showCelebration(total, goal){
         r: (3 + Math.random()*4)*dpr, c: colors[i % colors.length], rot: Math.random()*6, vr: (Math.random()-.5)*.3, shape: i % 3, delay: 0});
     }
   }
-  for(let i = 0; i < 60; i++){
+  for(let i = 0; i < 160; i++){
     parts.push({x: Math.random()*W, y: -20*dpr, vx: (Math.random()-.5)*2*dpr, vy: (1 + Math.random()*2)*dpr,
-      r: (3 + Math.random()*3)*dpr, c: colors[i % colors.length], rot: Math.random()*6, vr: (Math.random()-.5)*.2, shape: i % 3, delay: 25 + Math.random()*60});
+      r: (3 + Math.random()*3)*dpr, c: colors[i % colors.length], rot: Math.random()*6, vr: (Math.random()-.5)*.2, shape: i % 3, delay: 25 + Math.random()*260});
   }
   let frame = 0;
   (function tick(){
@@ -1883,9 +1898,17 @@ function showCelebration(total, goal){
       else { ctx.beginPath(); ctx.moveTo(0, -p.r); ctx.lineTo(p.r, p.r); ctx.lineTo(-p.r, p.r); ctx.fill(); }
       ctx.restore();
     }
-    if(alive && frame < 600) requestAnimationFrame(tick); else ctx.clearRect(0, 0, W, H);
+    if(alive && frame < 900) requestAnimationFrame(tick); else ctx.clearRect(0, 0, W, H);
   })();
 }
+
+document.getElementById("ring").addEventListener("click", () => {
+  if(viewedWeekStart !== CURRENT_WEEK_START) return;
+  const week = viewedWeek();
+  const total = week.trips.reduce((sum, t) => sum + (parseDecimal(tripValue(t)) || 0), 0);
+  const goal = computedGoalFor(viewedWeekStart);
+  if(goal && total >= goal - 0.005) showCelebration(total, goal);
+});
 
 function updateTripStats(){
   const week = viewedWeek();
