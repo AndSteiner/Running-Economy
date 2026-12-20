@@ -443,7 +443,25 @@
     .sheet{border-radius:24px;transform:translateY(24px) scale(.98);}
     .sheet-grabber{display:none;}
   }
+  .celebrate{position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;padding:24px;
+    background:rgba(10,14,11,.0);transition:background .3s;}
+  .celebrate.show{background:rgba(10,14,11,.45);}
+  .celebrate .confetti{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;}
+  .celebrate-card{position:relative;background:var(--surface);color:var(--text);border-radius:22px;padding:26px 22px 20px;max-width:340px;width:100%;
+    text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.3);transform:scale(.85) translateY(20px);opacity:0;
+    transition:transform .45s cubic-bezier(.2,1.4,.4,1),opacity .3s;}
+  .celebrate.show .celebrate-card{transform:none;opacity:1;}
+  .celebrate-badge{width:76px;height:76px;margin:-64px auto 10px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    font-size:2.4rem;background:linear-gradient(140deg,var(--accent),var(--accent-2));box-shadow:0 8px 24px rgba(0,0,0,.25);
+    animation:celebrate-pop 1.6s ease-in-out .4s 2;}
+  @keyframes celebrate-pop{0%,100%{transform:scale(1) rotate(0)}30%{transform:scale(1.15) rotate(-8deg)}60%{transform:scale(1.05) rotate(6deg)}}
+  .celebrate-card h2{margin:4px 0 6px;font-size:1.35rem;}
+  .celebrate-km{margin:0 0 8px;font-size:1.9rem;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums;}
+  .celebrate-km span{font-size:.95rem;font-weight:600;color:var(--muted);}
+  .celebrate-sub{margin:0 0 18px;color:var(--muted);font-size:.92rem;line-height:1.4;}
+  .celebrate-card .btn{width:100%;}
   @media(prefers-reduced-motion:reduce){
+    .celebrate-card,.celebrate{transition:none;} .celebrate-badge{animation:none;}
     .sheet, .sheet-overlay, .ring-fill{transition:none;}
   }
 
@@ -1213,7 +1231,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-13.2";
+const APP_VERSION = "2026-12-20.1";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -1793,6 +1811,82 @@ function renderTrips(){
 }
 
 const RING_CIRCUMFERENCE = 2 * Math.PI * 52;
+// A one-time celebration per week, the first time this week's total reaches the target.
+const CELEBRATED_KEY = "lobeokonomi-celebrated-week";
+function maybeCelebrateWeek(total, goal){
+  if(localStorage.getItem(CELEBRATED_KEY) === CURRENT_WEEK_START) return;
+  localStorage.setItem(CELEBRATED_KEY, CURRENT_WEEK_START);
+  // Let the page settle first (sync, first paint) before the party starts.
+  setTimeout(() => showCelebration(total, goal), 400);
+}
+function showCelebration(total, goal){
+  document.querySelector(".celebrate")?.remove();
+  const wrap = document.createElement("div");
+  wrap.className = "celebrate";
+  wrap.innerHTML = `
+    <canvas class="confetti"></canvas>
+    <div class="celebrate-card" role="dialog" aria-live="polite">
+      <div class="celebrate-badge">🏆</div>
+      <h2>Week target reached!</h2>
+      <p class="celebrate-km">${formatKm(total, 2)} km <span>/ ${formatKm(goal, 2)} km</span></p>
+      <p class="celebrate-sub">+10% on your best recent week. Strong work, now let the legs enjoy it.</p>
+      <button type="button" class="btn primary">Nice!</button>
+    </div>`;
+  document.body.appendChild(wrap);
+  requestAnimationFrame(() => wrap.classList.add("show"));
+  let stop = false;
+  const close = () => {
+    stop = true;
+    wrap.classList.remove("show");
+    setTimeout(() => wrap.remove(), 300);
+  };
+  wrap.addEventListener("click", close);
+  if(navigator.vibrate) try{ navigator.vibrate([30, 40, 60]); }catch(e){}
+  if(matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+  const canvas = wrap.querySelector("canvas");
+  const ctx = canvas.getContext("2d");
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const W = canvas.width = innerWidth * dpr, H = canvas.height = innerHeight * dpr;
+  const css = getComputedStyle(document.documentElement);
+  const colors = ["--accent", "--accent-2", "--warn", "--danger"].map(v => css.getPropertyValue(v).trim() || "#2f6b4f").concat(["#f2c94c", "#ffffff"]);
+  const parts = [];
+  // Two bursts from the lower corners, then a gentle rain from the top.
+  for(let side of [0, 1]){
+    for(let i = 0; i < 70; i++){
+      const a = (side ? -1 : 1) * (0.35 + Math.random()*0.55) - Math.PI/2 * (side ? -1 : 1) * 0;
+      const speed = (9 + Math.random()*9) * dpr;
+      const dir = side ? Math.PI + 0.35 + Math.random()*0.7 : -0.35 - Math.random()*0.7 + 0;
+      parts.push({x: side ? W : 0, y: H*0.85, vx: Math.cos(dir)*speed*(side?1:1), vy: -Math.abs(Math.sin(dir))*speed*1.6,
+        r: (3 + Math.random()*4)*dpr, c: colors[i % colors.length], rot: Math.random()*6, vr: (Math.random()-.5)*.3, shape: i % 3, delay: 0});
+    }
+  }
+  for(let i = 0; i < 60; i++){
+    parts.push({x: Math.random()*W, y: -20*dpr, vx: (Math.random()-.5)*2*dpr, vy: (1 + Math.random()*2)*dpr,
+      r: (3 + Math.random()*3)*dpr, c: colors[i % colors.length], rot: Math.random()*6, vr: (Math.random()-.5)*.2, shape: i % 3, delay: 25 + Math.random()*60});
+  }
+  let frame = 0;
+  (function tick(){
+    if(stop) return;
+    frame++;
+    ctx.clearRect(0, 0, W, H);
+    let alive = 0;
+    for(const p of parts){
+      if(frame < p.delay) { alive++; continue; }
+      p.vy += 0.22*dpr; p.vx *= 0.985; p.vy = Math.min(p.vy, 6*dpr);
+      p.x += p.vx; p.y += p.vy; p.rot += p.vr;
+      if(p.y > H + 30*dpr) continue;
+      alive++;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.fillStyle = p.c;
+      if(p.shape === 0) ctx.fillRect(-p.r, -p.r*0.45, p.r*2, p.r*0.9);
+      else if(p.shape === 1){ ctx.beginPath(); ctx.arc(0, 0, p.r*0.6, 0, 7); ctx.fill(); }
+      else { ctx.beginPath(); ctx.moveTo(0, -p.r); ctx.lineTo(p.r, p.r); ctx.lineTo(-p.r, p.r); ctx.fill(); }
+      ctx.restore();
+    }
+    if(alive && frame < 600) requestAnimationFrame(tick); else ctx.clearRect(0, 0, W, H);
+  })();
+}
+
 function updateTripStats(){
   const week = viewedWeek();
   const total = week.trips.reduce((sum, t) => sum + (parseDecimal(tripValue(t)) || 0), 0);
@@ -1801,6 +1895,9 @@ function updateTripStats(){
   const left = goal !== null ? goal - total : null;
   const frac = (goal !== null && goal > 0) ? Math.min(1, total/goal) : 0;
   const over = left !== null && left < 0;
+  if(viewedWeekStart === CURRENT_WEEK_START && goal !== null && goal > 0 && total >= goal - 0.005){
+    maybeCelebrateWeek(total, goal);
+  }
 
   // Two decimals, as in the runs list, so 6,01 + 4,96 shows as 10,97 and not 11,0.
   document.getElementById("totalDone").textContent = formatKm(total, 2);
