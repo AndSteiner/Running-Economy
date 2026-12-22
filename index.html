@@ -1114,6 +1114,13 @@
           <input type="file" id="garminCsvFile" accept=".csv,text/csv" style="display:none;">
         </div>
         <p class="hint" id="garminCsvStatus"></p>
+        <div class="field-label" style="margin-top:14px;">Older weight</div>
+        <p class="sub" style="margin:4px 0 0;">Either on connect.garmin.com (on a computer): Health Stats → Weight → year view → Export, one file per year. Or the full export (Account → Data management → Export your data), which arrives by email as a ZIP. Pick the CSV files or the ZIP here; several at once is fine.</p>
+        <div class="actions-row">
+          <button class="btn secondary small" id="weightImportBtn">Import weight</button>
+          <input type="file" id="weightImportFile" accept=".csv,.json,.zip,text/csv,application/json,application/zip" multiple style="display:none;">
+        </div>
+        <p class="hint" id="weightImportStatus"></p>
       </div>
     </div>
 
@@ -1290,7 +1297,7 @@
 // feature, PATCH for a fix or small tweak, MAJOR for a big rework. Put it in the
 // commit message too, e.g. "Week planner in Tools (2.1.0)". It is shown in
 // Settings, so it is easy to check whether a phone has loaded the latest version.
-const APP_VERSION = "2.2.0";
+const APP_VERSION = "2.3.0";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -3152,6 +3159,148 @@ async function recordGarminWeight(conn, states){
     });
   }catch(e){ /* statistics are a bonus */ }
 }
+/* Weight import: Garmin's weight CSV (one per year, with the date and the weigh-in on
+   separate lines, in the language of the account), the full account export (ZIP with
+   JSON), or a plain table with a date and a weight column. Days already known are kept. */
+const WEIGHT_MONTHS = {jan:1,feb:2,mar:3,apr:4,may:5,maj:5,mai:5,jun:6,jul:7,aug:8,sep:9,sept:9,oct:10,okt:10,nov:11,dec:12,dez:12,mär:3,mrz:3};
+function weightParseDate(txt){
+  const t = String(txt).trim().toLowerCase().replace(/^"|"$/g, "");
+  let m = t.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if(m) return mkDate(+m[1], +m[2], +m[3]);
+  m = t.match(/([a-zæøåä]{3,5})\.?\s+(\d{1,2}),?\s+(\d{4})/);            // Dec 22, 2026
+  if(m && WEIGHT_MONTHS[m[1].slice(0, 4)] || m && WEIGHT_MONTHS[m[1].slice(0, 3)]) return mkDate(+m[3], WEIGHT_MONTHS[m[1].slice(0, 4)] || WEIGHT_MONTHS[m[1].slice(0, 3)], +m[2]);
+  m = t.match(/(\d{1,2})\.?\s+([a-zæøåä]{3,5})\.?\s+(\d{4})/);          // 22. dec. 2026
+  if(m && (WEIGHT_MONTHS[m[2].slice(0, 4)] || WEIGHT_MONTHS[m[2].slice(0, 3)])) return mkDate(+m[3], WEIGHT_MONTHS[m[2].slice(0, 4)] || WEIGHT_MONTHS[m[2].slice(0, 3)], +m[1]);
+  m = t.match(/^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})/);                 // 22-12-2026 (day first)
+  if(m) return +m[1] > 12 || +m[2] <= 12 ? mkDate(+m[3], +m[2], +m[1]) : mkDate(+m[3], +m[1], +m[2]);
+  return null;
+  function mkDate(y, mo, d){
+    if(!(y > 1990 && y < 2100 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31)) return null;
+    return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  }
+}
+function weightParseKg(txt, unitHint){
+  const m = String(txt).trim().replace(/^"|"$/g, "").match(/^(\d{2,3}(?:[.,]\d+)?)\s*(kg|lbs?|pund)?$/i);
+  if(!m) return null;
+  let v = parseFloat(m[1].replace(",", "."));
+  if(/lb|pund/i.test(m[2] || unitHint || "")) v *= 0.45359237;
+  return v > 20 && v < 400 ? Math.round(v * 10) / 10 : null;
+}
+function splitCsvLine(line){
+  const out = []; let cur = "", q = false;
+  for(const ch of line){
+    if(ch === '"'){ q = !q; continue; }
+    if(!q && (ch === "," || ch === ";" || ch === "\t")){ out.push(cur); cur = ""; continue; }
+    cur += ch;
+  }
+  out.push(cur);
+  return out.map(c => c.trim());
+}
+function parseWeightCsv(text){
+  const found = {};
+  const lines = text.split(/\r?\n/).filter(l => l.trim());
+  // A table with a weight column?
+  let wCol = -1, dCol = -1, startRow = 0;
+  for(let r = 0; r < Math.min(lines.length, 5); r++){
+    const cells = splitCsvLine(lines[r]).map(c => c.toLowerCase());
+    const w = cells.findIndex(c => /^(weight|vægt|vaegt|gewicht|vekt)/.test(c));
+    if(w >= 0){ wCol = w; dCol = cells.findIndex(c => /(date|dato|datum|time|tid)/.test(c)); startRow = r + 1; break; }
+  }
+  let current = null;
+  for(let r = startRow; r < lines.length; r++){
+    const cells = splitCsvLine(lines[r]);
+    const lineDate = cells.map(weightParseDate).find(Boolean);
+    if(lineDate) current = lineDate;
+    if(!current) continue;
+    let kg = null;
+    if(wCol >= 0 && cells[wCol] != null && lineDate) kg = weightParseKg(cells[wCol]);
+    if(kg == null) for(const c of cells){ if(/kg|lb/i.test(c)){ kg = weightParseKg(c); if(kg != null) break; } }
+    // The first weigh-in of a day is listed first (newest first): keep the first seen.
+    if(kg != null && found[current] == null) found[current] = kg;
+  }
+  return found;
+}
+function parseWeightJson(obj){
+  const found = {};
+  const dateOf = o => {
+    const md = o.metaData || o.metadata || {};
+    const c = o.calendarDate || o.date || o.summaryDate || md.calendarDate;
+    if(c){ const d = weightParseDate(typeof c === "object" ? (c.date || "") : String(c)); if(d) return d; }
+    const ts = o.timestampGMT ?? o.timestamp ?? o.sampleTime ?? o.samplePk ?? md.timestampGMT;
+    if(ts != null){ const t = typeof ts === "number" ? ts : Date.parse(ts); if(isFinite(t) && t > 6e11) return toDateStr(new Date(t)); }
+    return null;
+  };
+  (function walk(o, parentDate){
+    if(Array.isArray(o)){ o.forEach(x => walk(x, parentDate)); return; }
+    if(!o || typeof o !== "object") return;
+    const d = dateOf(o) || parentDate;
+    const w = o.weight ?? (o.metaData && o.metaData.weight);
+    if(typeof w === "number" && w > 0){
+      const kg = w > 1000 ? w / 1000 : w;     // Garmin stores grams
+      if(d && kg > 20 && kg < 400 && found[d] == null) found[d] = Math.round(kg * 10) / 10;
+    }
+    for(const k in o) if(o[k] && typeof o[k] === "object") walk(o[k], d);
+  })(obj, null);
+  return found;
+}
+const JSZIP_JS = "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js";
+function loadJsZip(){
+  if(window.JSZip) return Promise.resolve(window.JSZip);
+  return new Promise((ok, fail) => {
+    const sc = document.createElement("script");
+    sc.src = JSZIP_JS; sc.onload = () => ok(window.JSZip); sc.onerror = () => fail(new Error("Couldn't load the ZIP reader."));
+    document.head.appendChild(sc);
+  });
+}
+async function weightsFromFile(file){
+  const name = file.name.toLowerCase();
+  if(name.endsWith(".zip")){
+    const JSZip = await loadJsZip();
+    const zip = await JSZip.loadAsync(file);
+    const all = {};
+    const entries = Object.values(zip.files).filter(f => !f.dir && /\.(json|csv)$/i.test(f.name) && /(weight|biometric|bodycomp|body_comp|wellness|user)/i.test(f.name));
+    for(const f of entries){
+      const text = await f.async("string");
+      let part = {};
+      if(/\.json$/i.test(f.name)){ try{ part = parseWeightJson(JSON.parse(text)); }catch(e){} }
+      else part = parseWeightCsv(text);
+      for(const d in part) if(all[d] == null) all[d] = part[d];
+    }
+    return all;
+  }
+  const text = await file.text();
+  if(name.endsWith(".json") || /^\s*[\[{]/.test(text)){ try{ return parseWeightJson(JSON.parse(text)); }catch(e){ return {}; } }
+  return parseWeightCsv(text);
+}
+document.getElementById("weightImportBtn").addEventListener("click", () => document.getElementById("weightImportFile").click());
+document.getElementById("weightImportFile").addEventListener("change", async e => {
+  const files = [...e.target.files];
+  e.target.value = "";
+  if(!files.length) return;
+  const status = document.getElementById("weightImportStatus");
+  status.textContent = "Reading…";
+  try{
+    data.weights = data.weights || {};
+    let added = 0, seen = 0, first = null, last = null;
+    for(const f of files){
+      const found = await weightsFromFile(f);
+      for(const [d, kg] of Object.entries(found)){
+        seen++;
+        if(data.weights[d] == null){ data.weights[d] = kg; added++; }
+        if(!first || d < first) first = d;
+        if(!last || d > last) last = d;
+      }
+    }
+    if(!seen){ status.textContent = "No weigh-ins found in the file. Is it Garmin's weight export?"; return; }
+    saveData();
+    renderAll();
+    status.textContent = `${added} new weigh-in day${added === 1 ? "" : "s"} imported (${formatDayMonth(first, true)} – ${formatDayMonth(last, true)})` +
+      (seen > added ? `, ${seen - added} already known.` : ".");
+  }catch(err){
+    status.textContent = "Import failed: " + err.message;
+  }
+});
+
 function weightEntries(){
   return Object.entries(data.weights || {}).filter(([d, v]) => isFinite(v)).sort((a, b) => a[0] < b[0] ? -1 : 1);
 }
