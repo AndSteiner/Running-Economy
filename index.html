@@ -233,19 +233,22 @@
   .stat .note{font-size:.76rem;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .chart-more{display:flex;align-items:center;gap:4px;margin:10px 0 0 auto;border:0;background:none;color:var(--accent);font-weight:650;font-size:.86rem;cursor:pointer;padding:6px 2px;}
   .chart-more span{font-size:1.1rem;line-height:1;}
-  .detail-headline{margin:6px 0 16px;}
-  .detail-headline .big{font-size:1.9rem;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;}
-  .detail-headline .sub{font-size:.92rem;margin-top:2px;font-weight:600;}
-  .detail-headline.up .sub{color:var(--accent-2);}
-  .detail-headline.down .sub{color:var(--warn);}
-  .insights{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;}
-  .insights li{display:flex;gap:12px;align-items:baseline;padding:10px 2px;font-size:.92rem;line-height:1.45;border-top:1px solid var(--border);}
-  .insights li:first-child{border-top:0;}
-  .insights li i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--muted);transform:translateY(-1px);}
-  .insights li.good i{background:var(--accent-2);}
-  .insights li.warn i{background:var(--warn);}
-  .insights b{font-weight:700;}
-  .detail-h{margin:22px 0 6px;font-size:.72rem;font-weight:650;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;}
+  .ib-compare{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;margin:8px 0 0;}
+  .ib-now{text-align:right;}
+  .ib-lab{font-size:.76rem;color:var(--muted);font-weight:600;}
+  .ib-val{font-size:1.55rem;font-weight:750;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap;margin-top:2px;}
+  .ib-val small{font-size:.7rem;font-weight:600;color:var(--muted);letter-spacing:0;}
+  .ib-arrow{width:22px;height:22px;color:var(--muted);}
+  .ib-pill{margin:16px 0 0;padding:10px 14px;border-radius:var(--radius-sm);background:var(--surface-2);color:var(--text);text-align:center;font-weight:650;font-size:.95rem;font-variant-numeric:tabular-nums;}
+  .ib-pill.good{background:color-mix(in srgb,var(--accent-2) 16%,transparent);color:var(--accent-2);}
+  .ib-pill.bad{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn);}
+  .ib-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px;}
+  .ib-tile{background:var(--surface-2);border-radius:var(--radius-sm);padding:11px 13px;min-width:0;}
+  .ib-tv{font-size:1.05rem;font-weight:700;margin-top:2px;white-space:nowrap;font-variant-numeric:tabular-nums;}
+  .ib-note{font-size:.76rem;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .ib-line{margin:14px 2px 4px;font-size:.9rem;line-height:1.45;color:var(--muted);}
+  .ib-line.warn{color:var(--warn);}
+  .ib-line.good{color:var(--accent-2);}
   .dow-bars{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;align-items:end;height:104px;margin-top:6px;}
   .dow-bars .col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px;}
   .dow-bars .bar{width:100%;max-width:30px;border-radius:6px 6px 3px 3px;background:var(--accent);min-height:3px;}
@@ -1369,7 +1372,7 @@
 // feature, PATCH for a fix or small tweak, MAJOR for a big rework. Put it in the
 // commit message too, e.g. "Week planner in Tools (2.1.0)". It is shown in
 // Settings, so it is easy to check whether a phone has loaded the latest version.
-const APP_VERSION = "2.6.2";
+const APP_VERSION = "2.7.0";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -2521,68 +2524,68 @@ function firstLast(vals){
   return {a, b, n, pct: a ? (b / a - 1) * 100 : null};
 }
 const RANK = {warn: 0, good: 1, info: 2};
-function detailHtml({headline, headSub, tone, stats, notes, extra}){
-  const top = (notes || []).filter(Boolean).sort((x, y) => RANK[x[0]] - RANK[y[0]]).slice(0, 3);
-  return `<div class="detail-headline ${tone || ""}"><div class="big">${headline}</div>${headSub ? `<div class="sub">${headSub}</div>` : ""}</div>` +
-    (stats && stats.length ? `<div class="stat-row">${stats.slice(0, 4).join("")}</div>` : "") +
-    (top.length ? `<div class="detail-h">What stands out</div><ul class="insights">${top.map(([t, txt]) => `<li class="${t}"><i></i><span>${txt}</span></li>`).join("")}</ul>` : "") +
-    (extra || "");
+// Layout "before and now": where you were, where you are, one change pill,
+// two small numbers for context and one line on what matters most.
+function detailB({thenLabel, thenVal, nowLabel, nowVal, pill, tiles, notes}){
+  const note = (notes || []).filter(Boolean).sort((x, y) => RANK[x[0]] - RANK[y[0]])[0];
+  return `<div class="ib-compare">
+      <div><div class="ib-lab">${thenLabel}</div><div class="ib-val">${thenVal}</div></div>
+      <svg class="icon ib-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div class="ib-now"><div class="ib-lab">${nowLabel}</div><div class="ib-val">${nowVal}</div></div>
+    </div>
+    ${pill ? `<div class="ib-pill ${pill.tone || ""}">${pill.text}</div>` : ""}
+    ${tiles && tiles.length ? `<div class="ib-tiles">${tiles.slice(0, 2).map(([l, v, n]) => `<div class="ib-tile"><div class="ib-lab">${l}</div><div class="ib-tv">${v}</div>${n ? `<div class="ib-note">${n}</div>` : ""}</div>`).join("")}</div>` : ""}
+    ${note ? `<p class="ib-line ${note[0]}">${note[1]}</p>` : ""}`;
 }
+const toneOf = (delta, goodDown, flatBelow) => Math.abs(delta) < flatBelow ? "" : ((goodDown ? delta < 0 : delta > 0) ? "good" : "bad");
+function halves(n){ return Math.max(1, Math.min(4, Math.floor(n / 2))); }
 
 function distanceDetails(range, cumulative){
   const runs = tripsOfWeeks(range).filter(t => t && (parseDecimal(tripValue(t)) || 0) > 0);
   if(!runs.length) return `<p class="sub">No runs in this period.</p>`;
   const kms = range.map(weekKmOf), total = sum(kms);
-  const bestI = kms.indexOf(Math.max(...kms));
   const longest = runs.reduce((a, b) => (parseDecimal(tripValue(b)) > parseDecimal(tripValue(a)) ? b : a));
   const longKm = parseDecimal(tripValue(longest));
-  const active = kms.filter(k => k > 0).length;
-  const fl = firstLast(kms);
   const over = range.filter(k => { const base = baselineFor(k), km = weekKmOf(k); return base && km > 0 && weekChangePct(km, base) > 10; });
   const notes = [];
-
-  if(over.length) notes.push(["warn", `<b>${over.length} week${over.length === 1 ? "" : "s"}</b> over the +10% limit, latest week ${isoWeekNumber(over[over.length-1])}.`]);
-  else notes.push(["good", `No week over the +10% limit.`]);
-  if(active < range.length) notes.push([active / range.length < 0.75 ? "warn" : "info", `<b>${range.length - active} week${range.length - active === 1 ? "" : "s"} without a run</b> in the period.`]);
-  else if(range.length >= 4) notes.push(["good", `A run <b>every week</b> of the period.`]);
+  if(over.length) notes.push(["warn", `${over.length} week${over.length === 1 ? "" : "s"} went over the +10% limit, latest week ${isoWeekNumber(over[over.length-1])}.`]);
   const longWeek = weekKmOf(toMonday(tripDate(longest)));
-  if(longWeek && longKm / longWeek > 0.45) notes.push(["warn", `The longest run, ${formatKm(longKm, 1)} km on ${shortDate(tripDate(longest))}, was <b>${Math.round(longKm / longWeek * 100)}% of its week</b>. Under ~35% is gentler.`]);
+  if(longWeek && longKm / longWeek > 0.45) notes.push(["warn", `The longest run (${shortDate(tripDate(longest))}) was ${Math.round(longKm / longWeek * 100)}% of its week; under about 35% is gentler.`]);
+  const active = kms.filter(k => k > 0).length;
+  if(active < range.length) notes.push(["info", `${range.length - active} week${range.length - active === 1 ? "" : "s"} without a run.`]);
+  notes.push(["good", over.length ? "" : "No week over the +10% limit."]);
 
-  let headline, headSub, tone, extra = "";
   if(cumulative){
     const allKm = sum(getWeekRange().map(weekKmOf));
+    const startKm = allKm - sum(getWeekRange().filter(k => k > range[range.length-1]).map(weekKmOf)) - total;
     const recent = sum(range.slice(-8).map(weekKmOf)) / Math.min(8, range.length);
     const step = allKm < 2000 ? 500 : 1000, next = Math.ceil((allKm + 0.01) / step) * step;
-    headline = `${formatKm(total, 0)} km`;
-    headSub = `in the period · ${formatKm(allKm, 0)} km all-time`;
-    if(recent > 0){
-      const when = toDateStr(new Date(Date.now() + (next - allKm) / recent * 7 * 864e5));
-      headSub = `${formatKm(allKm, 0)} km all-time · ${formatKm(next, 0)} km around ${fmtDate(when)}`;
-      tone = "up";
-    }
-  }else{
-    headline = `${formatKm(total / range.length, 1)} km a week`;
-    if(fl && fl.pct !== null && Math.abs(fl.pct) >= 5){
-      headSub = `${fl.pct > 0 ? "Up" : "Down"} ${formatPct(Math.abs(fl.pct)).replace("+", "")} from ${formatKm(fl.a, 1)} to ${formatKm(fl.b, 1)} km a week`;
-      tone = fl.pct > 0 ? "up" : "down";
-    }else headSub = fl ? "Steady through the period" : `${formatKm(total, 1)} km in total`;
-    // Weekday split, as a small visual
-    const dow = [0,0,0,0,0,0,0];
-    runs.forEach(t => { const d = tripDate(t); if(d){ dow[(new Date(d + "T12:00:00").getDay() + 6) % 7] += parseDecimal(tripValue(t)) || 0; } });
-    const maxD = Math.max(...dow), topI = dow.indexOf(maxD);
-    extra = `<div class="detail-h">Distance by weekday</div><div class="dow-bars">${dow.map((v, i) =>
-      `<div class="col"><span class="km">${v ? formatKm(v, 0) : ""}</span><div class="bar${i === topI ? " top" : ""}" style="height:${maxD ? Math.max(3, v / maxD * 76) : 3}px"></div><span class="lab">${"MTWTFSS"[i]}</span></div>`).join("")}</div>`;
+    const when = recent > 0 ? toDateStr(new Date(Date.now() + (next - allKm) / recent * 7 * 864e5)) : null;
+    return detailB({
+      thenLabel: `All-time, ${shortDate(range[0])}`, thenVal: `${formatKm(startKm, 0)} km`,
+      nowLabel: "All-time now", nowVal: `${formatKm(startKm + total, 0)} km`,
+      pill: {text: `+${formatKm(total, 0)} km in ${range.length} week${range.length === 1 ? "" : "s"}`, tone: "good"},
+      tiles: [["Per week", `${formatKm(total / range.length, 1)} km`, `${runs.length} runs`],
+              ["Next milestone", `${formatKm(next, 0)} km`, when ? `around ${fmtDate(when)}` : ""]],
+      notes: (() => {
+        const now = new Date(), left = (new Date(now.getFullYear(), 11, 31) - now) / (7 * 864e5);
+        const yearKm = sum(getWeekRange().filter(k => k.startsWith(String(now.getFullYear()))).map(weekKmOf));
+        return recent > 0 && left > 0.3 ? [["info", `${formatKm(yearKm, 0)} km so far this year; at your recent pace the year ends near ${formatKm(yearKm + left * recent, 0)} km.`]] : [];
+      })()
+    });
   }
-  const timed = runs.filter(t => tripSeconds(t) > 0);
-  const tKm = sum(timed.map(t => parseDecimal(tripValue(t)))), tSec = sum(timed.map(tripSeconds));
-  const stats = [
-    statHtml("Runs", String(runs.length), `${formatKm(runs.length / range.length, 1)} a week`),
-    statHtml("Best week", formatKm(kms[bestI], 1) + " km", `week ${isoWeekNumber(range[bestI])}`),
-    statHtml("Longest run", formatKm(longKm, 1) + " km", shortDate(tripDate(longest))),
-    tKm > 0 ? statHtml("Avg pace", formatMMSS(tSec / 60 / tKm), `${Math.round(tSec / 3600)} h running`) : statHtml("Total", formatKm(total, 1) + " km"),
-  ];
-  if(cumulative) stats[0] = statHtml("Per week", formatKm(total / range.length, 1) + " km", `${runs.length} runs`);
-  return detailHtml({headline, headSub, tone, stats, notes, extra});
+  const n = halves(range.length);
+  const a = sum(kms.slice(0, n)) / n, b = sum(kms.slice(-n)) / n;
+  const pct = a ? (b / a - 1) * 100 : null;
+  const bestI = kms.indexOf(Math.max(...kms));
+  return detailB({
+    thenLabel: `First ${n} week${n === 1 ? "" : "s"}`, thenVal: `${formatKm(a, 1)} <small>km/week</small>`,
+    nowLabel: `Last ${n} week${n === 1 ? "" : "s"}`, nowVal: `${formatKm(b, 1)} <small>km/week</small>`,
+    pill: pct === null ? null : {text: `${formatPct(pct)} · ${signed(b - a, v => formatKm(v, 1))} km a week`, tone: toneOf(pct, false, 5)},
+    tiles: [["Best week", `${formatKm(kms[bestI], 1)} km`, `week ${isoWeekNumber(range[bestI])}`],
+            ["Longest run", `${formatKm(longKm, 1)} km`, shortDate(tripDate(longest))]],
+    notes: notes.filter(x => x[1])
+  });
 }
 
 function economyDetails(range){
@@ -2590,29 +2593,25 @@ function economyDetails(range){
   if(!weekly.length) return `<p class="sub">No runs with heart rate in this period.</p>`;
   const all = economyOf(tripsOfWeeks(range));
   const runs = tripsOfWeeks(range).filter(t => t && t.hr > 0 && tripSeconds(t) > 0 && (parseDecimal(tripValue(t)) || 0) >= ECONOMY_MIN_KM);
-  const fl = firstLast(weekly.map(x => x.e.mpb));
-  let headSub = "metres per heartbeat", tone = "";
-  if(fl && Math.abs(fl.pct) >= 2){ headSub = `${fl.pct > 0 ? "Up" : "Down"} ${formatPct(Math.abs(fl.pct)).replace("+", "")} through the period`; tone = fl.pct > 0 ? "up" : "down"; }
-  else if(fl) headSub = "Steady through the period";
-  const best = runs.reduce((a, b) => economyOf([b]).mpb > economyOf([a]).mpb ? b : a, runs[0]);
-  const eE = economyOf(runs.filter(t => t.hr < 150)), eH = economyOf(runs.filter(t => t.hr >= 150));
+  const n = halves(weekly.length);
+  const a = economyOf(tripsOfWeeks(weekly.slice(0, n).map(x => x.k))), b = economyOf(tripsOfWeeks(weekly.slice(-n).map(x => x.k)));
+  const pct = (b.mpb / a.mpb - 1) * 100;
   const notes = [];
-  if(fl && fl.pct <= -3){
-    const kmA = sum(range.slice(0, fl.n).map(weekKmOf)) / fl.n, kmB = sum(range.slice(-fl.n).map(weekKmOf)) / fl.n;
-    notes.push(["warn", `Efficiency is down while ${kmB > kmA * 1.1 ? "the distance went up: often just tired legs, and it usually comes back as the body adapts" : "the distance didn't rise: worth a look at sleep, heat or more hard sessions"}.`]);
-  }else if(fl && fl.pct >= 2) notes.push(["good", `You cover <b>more ground per heartbeat</b> than at the start: the base is building.`]);
-  if(eE && eH) notes.push(["info", `Easy runs (under 150 bpm) give <b>${formatMpb(eE.mpb)}</b>, harder ones <b>${formatMpb(eH.mpb)}</b> m per beat.`]);
-  if(best) notes.push(["info", `Most efficient: <b>${formatKm(parseDecimal(tripValue(best)), 1)} km on ${shortDate(tripDate(best))}</b> at ${Math.round(best.hr)} bpm.`]);
+  if(pct <= -3){
+    const kmA = sum(weekly.slice(0, n).map(x => weekKmOf(x.k))) / n, kmB = sum(weekly.slice(-n).map(x => weekKmOf(x.k))) / n;
+    notes.push(["warn", kmB > kmA * 1.1 ? "Down while the distance went up: often tired legs, and it usually comes back as the body adapts." : "Down without more distance: worth a look at sleep, heat or hard sessions."]);
+  }else if(pct >= 2) notes.push(["good", "More ground per heartbeat than before: the base is building."]);
+  const eE = economyOf(runs.filter(t => t.hr < 150)), eH = economyOf(runs.filter(t => t.hr >= 150));
+  if(eE && eH) notes.push(["info", `Easy runs under 150 bpm give ${formatMpb(eE.mpb)}, harder ones ${formatMpb(eH.mpb)} m per beat.`]);
   const timed = runs.filter(t => tripSeconds(t) > 0);
   const tKm = sum(timed.map(t => parseDecimal(tripValue(t)))), tSec = sum(timed.map(tripSeconds));
-  const bestW = weekly.reduce((a, b) => b.e.mpb > a.e.mpb ? b : a);
-  const stats = [
-    statHtml("Avg heart rate", Math.round(all.hr) + " bpm"),
-    statHtml("Avg pace", tKm ? formatMMSS(tSec / 60 / tKm) : "–"),
-    statHtml("Best week", formatMpb(bestW.e.mpb), `week ${isoWeekNumber(bestW.k)}`),
-    statHtml("Runs with HR", String(all.runs)),
-  ];
-  return detailHtml({headline: `${formatMpb(all.mpb)} m/beat`, headSub, tone, stats, notes});
+  return detailB({
+    thenLabel: `First ${n} week${n === 1 ? "" : "s"}`, thenVal: `${formatMpb(a.mpb)} <small>m/beat</small>`,
+    nowLabel: `Last ${n} week${n === 1 ? "" : "s"}`, nowVal: `${formatMpb(b.mpb)} <small>m/beat</small>`,
+    pill: {text: `${formatPct(pct)} · at ${Math.round(a.hr)} → ${Math.round(b.hr)} bpm`, tone: toneOf(pct, false, 2)},
+    tiles: [["Avg heart rate", `${Math.round(all.hr)} bpm`, `${all.runs} runs`], ["Avg pace", tKm ? `${formatMMSS(tSec / 60 / tKm)} /km` : "–"]],
+    notes
+  });
 }
 
 function dailyDetails(key, range, cfg){
@@ -2620,57 +2619,54 @@ function dailyDetails(key, range, cfg){
   const e = dailyEntries(key).filter(([d]) => d >= from && d <= to);
   if(!e.length) return `<p class="sub">No ${cfg.name} in this period.</p>`;
   const f = v => formatKg(v, cfg.digits), u = cfg.unit ? " " + cfg.unit : "";
-  const first = e[0], last = e[e.length-1];
+  const last = e[e.length-1];
+  // "Before" is 8 weeks back, or the start of the period if that is shorter.
+  const back = addDays(last[0], -56);
+  let then = e[0];
+  if(e[0][0] < back) for(const x of e){ if(x[0] <= back) then = x; else break; }
+  const weeks = Math.max(1, Math.round((Date.parse(last[0]) - Date.parse(then[0])) / (7*864e5)));
+  // Day-to-day noise (resting HR above all): compare 7-day averages, not single days.
+  const avg7 = d => { const v = e.filter(([x]) => x <= d && x > addDays(d, -7)).map(x => x[1]); return v.length ? sum(v) / v.length : null; };
+  const thenV = cfg.smooth ? (avg7(then[0]) ?? then[1]) : then[1], nowV = cfg.smooth ? (avg7(last[0]) ?? last[1]) : last[1];
+  then = [then[0], thenV];
+  const lastRaw = last;
+  const delta = nowV - thenV;
+  const perMonth = delta / weeks * 4.345;
   const lo = e.reduce((a, b) => b[1] < a[1] ? b : a), hi = e.reduce((a, b) => b[1] > a[1] ? b : a);
-  // The trend is the recent direction (the last 8 weeks), not a straight line through the
-  // whole period, which hides a turn (down, then up, then down again).
-  const recentFrom = addDays(last[0], -56);
-  const recent = e.filter(([d]) => d >= recentFrom);
-  const useRecent = recent.length >= 3 && e[0][0] < recentFrom;
-  const slope = slopePerWeek(useRecent ? recent : e), perMonth = slope === null ? null : slope * 4.345;
-  const flat = perMonth === null || Math.abs(perMonth) < (cfg.digits ? 0.1 : 0.5);
-  const better = perMonth !== null && (cfg.goodDown ? perMonth < 0 : perMonth > 0);
-  const when = useRecent ? " over the last 8 weeks" : "";
-  const headSub = flat ? `Steady${when || " through the period"}` : `${signed(perMonth, v => formatKg(v, cfg.digits || 1))}${u} a month${when}`;
   const notes = [];
-  // Where you are against the period's high and low.
-  const step = cfg.digits ? 1 : 3;
-  if(hi[0] > lo[0] && hi[1] - last[1] >= step && hi[0] !== last[0])
-    notes.push(["info", `<b>${f(hi[1] - last[1])}${u} below</b> the high of ${f(hi[1])}${u} on ${shortDate(hi[0])}.`]);
-  else if(lo[0] > hi[0] && last[1] - lo[1] >= step && lo[0] !== last[0])
-    notes.push(["info", `<b>${f(last[1] - lo[1])}${u} above</b> the low of ${f(lo[1])}${u} on ${shortDate(lo[0])}.`]);
-  cfg.notes && cfg.notes({e, f, u, perMonth, flat, better, notes});
-  const stats = [
-    statHtml("Change", signed(last[1] - first[1], f) + u, `since ${shortDate(first[0])}`),
-    statHtml("Lowest", f(lo[1]) + u, shortDate(lo[0])),
-    statHtml("Highest", f(hi[1]) + u, shortDate(hi[0])),
-    statHtml(cfg.countLabel, String(e.length)),
-  ];
-  return detailHtml({headline: f(last[1]) + u, headSub, tone: flat ? "" : better ? "up" : "down", stats, notes});
+  cfg.notes && cfg.notes({e, f, u, perMonth, delta, lo, hi, last, notes});
+  return detailB({
+    thenLabel: then[0] === e[0][0] && e[0][0] >= back ? shortDate(then[0]) : `${weeks} weeks ago`, thenVal: f(then[1]) + u,
+    nowLabel: "Now", nowVal: f(nowV) + u,
+    pill: Math.abs(delta) < (cfg.digits ? 0.2 : 1) ? {text: "No real change", tone: ""}
+      : {text: `${signed(delta, f)}${u}` + (weeks >= 3 ? ` · ${signed(perMonth, v => formatKg(v, cfg.digits || 1))}${u} a month` : ""), tone: toneOf(delta, cfg.goodDown, cfg.digits ? 0.2 : 1)},
+    tiles: [["Period low", f(lo[1]) + u, shortDate(lo[0])], ["Period high", f(hi[1]) + u, shortDate(hi[0])]],
+    notes
+  });
 }
 
 const CHART_DETAILS = {
   weekly: {title: "Distance per week", build: r => distanceDetails(r, false)},
   cumulative: {title: "Total distance", build: r => distanceDetails(r, true)},
   economy: {title: "Running economy", build: economyDetails},
-  weightChart: {title: "Weight", build: r => dailyDetails("weights", r, {name: "weigh-ins", unit: "kg", digits: 1, goodDown: true, countLabel: "Weigh-ins",
-    notes: ({e, f, u, perMonth, flat, notes}) => {
-      if(!flat && Math.abs(perMonth) <= 3) notes.push(["info", `If the recent trend holds: about <b>${f(e[e.length-1][1] + perMonth / 4.345 * 8)}${u} in 8 weeks</b>.`]);
-      if(!flat && perMonth < -3) notes.push(["warn", `Over 3 kg a month is fast; it can cost energy for the running.`]);
+  weightChart: {title: "Weight", build: r => dailyDetails("weights", r, {name: "weigh-ins", unit: "kg", digits: 1, goodDown: true,
+    notes: ({f, u, perMonth, hi, last, notes}) => {
+      if(perMonth < -3) notes.push(["warn", "Over 3 kg a month is fast: keep an eye on energy on long runs."]);
+      if(hi[1] - last[1] >= 1 && hi[0] !== last[0]) notes.push(["info", `${f(hi[1] - last[1])}${u} below the high on ${shortDate(hi[0])}.`]);
     }})},
-  vo2Chart: {title: "VO2max", build: r => dailyDetails("vo2max", r, {name: "VO2max", unit: "", digits: 1, countLabel: "Readings",
-    notes: ({e, f, notes}) => {
-      const all = dailyEntries("vo2max"), peak = all.reduce((a, b) => b[1] > a[1] ? b : a, all[0]), last = e[e.length-1][1];
-      if(peak[1] > last + 0.2) notes.push(["info", `Your best is <b>${f(peak[1])}</b> from ${fmtDate(peak[0])}, ${formatKg(peak[1] - last, 1)} above now.`]);
-      else notes.push(["good", `This is your <b>highest VO2max</b> on record.`]);
+  vo2Chart: {title: "VO2max", build: r => dailyDetails("vo2max", r, {name: "VO2max", unit: "", digits: 1,
+    notes: ({f, last, notes}) => {
+      const all = dailyEntries("vo2max"), peak = all.reduce((a, b) => b[1] > a[1] ? b : a, all[0]);
+      if(peak[1] > last[1] + 0.2) notes.push(["info", `Your best is ${f(peak[1])}, from ${fmtDate(peak[0])}.`]);
+      else notes.push(["good", "This is your highest VO2max on record."]);
     }})},
-  rhrChart: {title: "Resting heart rate", build: r => dailyDetails("restingHr", r, {name: "resting heart rate", unit: "bpm", digits: 0, goodDown: true, countLabel: "Days",
-    notes: ({e, notes}) => {
-      const last30 = e.slice(-30).map(x => x[1]), avg = sum(last30) / last30.length, last = e[e.length-1][1];
-      if(last >= avg + 4) notes.push(["warn", `The latest ${last} bpm is <b>${formatKg(last - avg, 0)} above your average</b>: an easy day may be wise.`]);
-      else notes.push(["good", `The latest value is close to your ${formatKg(avg, 0)} bpm average.`]);
+  rhrChart: {title: "Resting heart rate", build: r => dailyDetails("restingHr", r, {name: "resting heart rate", unit: "bpm", digits: 0, goodDown: true, smooth: true,
+    notes: ({e, last, notes}) => {
+      const last30 = e.slice(-30).map(x => x[1]), avg = sum(last30) / last30.length;
+      if(last[1] >= avg + 4) notes.push(["warn", `The latest value is ${formatKg(last[1] - avg, 0)} bpm above your average: an easy day may be wise.`]);
       const high = e.slice(-30).filter(x => x[1] >= avg + 5).length;
-      if(high >= 3) notes.push(["warn", `<b>${high} days</b> in the last month were 5+ bpm high: tiredness, stress, poor sleep or a cold.`]);
+      if(high >= 3) notes.push(["warn", `${high} days in the last month were 5+ bpm high: tiredness, stress, poor sleep or a cold.`]);
+      notes.push(["good", `Close to your ${formatKg(avg, 0)} bpm average.`]);
     }})},
 };
 function openChartDetails(id){
