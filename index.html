@@ -389,6 +389,9 @@
   .plan-row .unit{color:var(--muted);font-size:.85rem;}
   .plan-row .del{width:38px;height:42px;border:0;background:none;color:var(--muted);font-size:1.3rem;cursor:pointer;}
   .plan-row.done{opacity:.55;}
+  .plan-row.ran .plan-day{white-space:nowrap;overflow:hidden;flex:1;min-width:0;height:42px;display:flex;align-items:center;padding:0 11px;border-radius:var(--radius-sm);background:var(--surface-2);font-size:.95rem;}
+  .plan-row.ran .plan-km{width:88px;height:42px;display:flex;align-items:center;justify-content:flex-end;padding:0 10px;border-radius:var(--radius-sm);background:var(--surface-2);font-weight:600;font-variant-numeric:tabular-nums;box-sizing:border-box;}
+  .plan-row.ran .tag{width:38px;text-align:center;color:var(--accent-2);font-weight:700;font-size:1.05rem;}
   .plan-row.done .tag{font-size:.78rem;color:var(--accent-2);font-weight:600;}
   .chip{min-height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);font-size:.82rem;font-weight:600;cursor:pointer;}
   .chip.active{background:color-mix(in srgb, var(--accent) 18%, transparent);border-color:transparent;color:var(--accent);}
@@ -1271,7 +1274,7 @@
 // feature, PATCH for a fix or small tweak, MAJOR for a big rework. Put it in the
 // commit message too, e.g. "Week planner in Tools (2.1.0)". It is shown in
 // Settings, so it is easy to check whether a phone has loaded the latest version.
-const APP_VERSION = "2.0.1";
+const APP_VERSION = "2.1.0";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -5438,11 +5441,23 @@ function renderPlanner(){
   const list = document.getElementById("planList");
   list.innerHTML = "";
   const days = planDays();
+  // Runs already logged this week, first and read-only, so the whole week is in view.
+  [...week.trips].sort((a, b) => (a.date || "") < (b.date || "") ? -1 : 1).forEach(t => {
+    const km = parseDecimal(tripValue(t)) || 0;
+    if(!km || !t.date) return;
+    const row = document.createElement("div");
+    row.className = "plan-row ran";
+    row.innerHTML = `<div class="plan-day">${weekdayName(t.date)} ${formatDayMonth(t.date)}</div>
+      <div class="plan-km">${formatKm(km, 2)}</div><span class="unit">km</span><span class="tag" aria-label="Done">✓</span>`;
+    list.appendChild(row);
+  });
   plans.forEach((pl, i) => {
     const past = pl.day < today, ran = ranDays.has(pl.day) && pl.day <= today;
     const counts = !past && !ran;
+    // The real run (shown above) replaces the plan; a passed day without a run just drops out.
+    if(!counts) return;
     const km = parseDecimal(String(pl.km ?? "")) || 0;
-    if(counts) planned += km;
+    planned += km;
     const row = document.createElement("div");
     row.className = "plan-row" + (counts ? "" : " done");
     const opts = (days.includes(pl.day) ? days : [pl.day, ...days])
