@@ -166,6 +166,11 @@
   }
   .card-head{display:flex;align-items:flex-start;gap:8px;margin-bottom:14px;}
   .card-head .titles{flex:1;min-width:0;}
+  .chart-own-range{flex:none;height:32px;max-width:132px;border-radius:999px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);
+    font-size:.8rem;font-weight:600;padding:0 26px 0 11px;appearance:none;-webkit-appearance:none;cursor:pointer;
+    background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
+    background-position:calc(100% - 14px) 14px,calc(100% - 9px) 14px;background-size:5px 5px;background-repeat:no-repeat;}
+  .chart-own-range.own{background-color:color-mix(in srgb,var(--accent) 16%,var(--surface-2));border-color:color-mix(in srgb,var(--accent) 45%,var(--border));color:var(--accent);}
   .card h2, .sheet h2{margin:0;font-size:1.02rem;font-weight:650;letter-spacing:-.01em;}
   .sub{color:var(--muted);font-size:.84rem;margin:3px 0 0;}
   .card-head .icon-btn{margin:-8px -8px 0 0;}
@@ -767,6 +772,7 @@
             <h2>Distance per week</h2>
             <p class="sub" id="weeklyChartSummary"></p>
           </div>
+          <select class="chart-own-range" data-chart="weekly" aria-label="Period for this chart"></select>
         </div>
         <div id="weeklyChart" class="chart-box"></div>
         <div class="chart-legend">
@@ -784,6 +790,7 @@
             <h2>Total distance over time</h2>
             <p class="sub" id="cumulativeChartSummary"></p>
           </div>
+          <select class="chart-own-range" data-chart="cumulative" aria-label="Period for this chart"></select>
         </div>
         <div id="cumulativeChart" class="chart-box"></div>
       </div>
@@ -794,6 +801,7 @@
             <h2>Running economy</h2>
             <p class="sub" id="economySummary"></p>
           </div>
+          <select class="chart-own-range" data-chart="economy" aria-label="Period for this chart"></select>
         </div>
         <div id="economyChart" class="chart-box"></div>
         <div class="chart-legend">
@@ -809,6 +817,7 @@
             <h2>Weight</h2>
             <p class="sub" id="weightSummary"></p>
           </div>
+          <select class="chart-own-range" data-chart="weightChart" aria-label="Period for this chart"></select>
         </div>
         <div id="weightChart" class="chart-box"></div>
         <p class="hint">From Garmin Connect through Home Assistant: the average weigh-in of each week. The app keeps every weigh-in it sees, so the history grows from here.</p>
@@ -820,6 +829,7 @@
             <h2>VO2max</h2>
             <p class="sub" id="vo2Summary"></p>
           </div>
+          <select class="chart-own-range" data-chart="vo2Chart" aria-label="Period for this chart"></select>
         </div>
         <div id="vo2Chart" class="chart-box"></div>
         <p class="hint">Garmin's estimate of your aerobic fitness, as a weekly average. Higher is fitter; it moves slowly, so look at the trend over months.</p>
@@ -831,6 +841,7 @@
             <h2>Resting heart rate</h2>
             <p class="sub" id="rhrSummary"></p>
           </div>
+          <select class="chart-own-range" data-chart="rhrChart" aria-label="Period for this chart"></select>
         </div>
         <div id="rhrChart" class="chart-box"></div>
         <p class="hint">Weekly average of Garmin's daily resting heart rate. It drops as fitness grows; a few beats up for several days can mean tiredness, stress or a cold coming.</p>
@@ -1319,7 +1330,7 @@
 // feature, PATCH for a fix or small tweak, MAJOR for a big rework. Put it in the
 // commit message too, e.g. "Week planner in Tools (2.1.0)". It is shown in
 // Settings, so it is easy to check whether a phone has loaded the latest version.
-const APP_VERSION = "2.4.0";
+const APP_VERSION = "2.5.0";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -1751,8 +1762,18 @@ function getWeekRange(){
 
 // Weeks for the charts: same continuous sequence, limited to the range the
 // user has chosen in the chart settings.
-function getChartWeekRange(){
+// Each chart can have its own period; without one it follows the buttons at the top.
+const CHART_OWN_KEY = "lobeokonomi-chart-own-ranges";
+let chartOwnRanges = (() => { try{ return JSON.parse(localStorage.getItem(CHART_OWN_KEY)) || {}; }catch(e){ return {}; } })();
+const CHART_OWN_OPTIONS = [["w:4", "4 weeks"], ["w:8", "8 weeks"], ["w:12", "12 weeks"], ["m:6", "6 months"], ["y:1", "1 year"], ["y:2", "2 years"], ["y:3", "3 years"], ["y:5", "5 years"], ["all", "All"]];
+function getChartWeekRange(chartId){
   let range = getWeekRange();
+  const own = chartId && chartOwnRanges[chartId];
+  if(own){
+    if(own === "all") return range;
+    const [u, n] = own.split(":");
+    if(RANGE_UNITS[u]){ const from = unitFrom(u, +n); return range.filter(k => k >= from); }
+  }
   const from = chartFrom();
   if(from) range = range.filter(k => k >= from);
   if(chartRange.to) range = range.filter(k => k <= chartRange.to);
@@ -2155,7 +2176,7 @@ function renderWeeklyChart(){
   const container = document.getElementById("weeklyChart");
   if(!container) return;
   const summary = document.getElementById("weeklyChartSummary");
-  const range = getChartWeekRange();
+  const range = getChartWeekRange("weekly");
   if(range.length === 0){
     container.innerHTML = `<div class="empty-state">${t("charts_empty")}</div>`;
     summary.textContent = "";
@@ -2223,7 +2244,7 @@ function renderCumulativeChart(){
   const container = document.getElementById("cumulativeChart");
   if(!container) return;
   const summary = document.getElementById("cumulativeChartSummary");
-  const range = getChartWeekRange();
+  const range = getChartWeekRange("cumulative");
   if(range.length === 0){
     container.innerHTML = `<div class="empty-state">${t("charts_empty")}</div>`;
     summary.textContent = "";
@@ -2334,7 +2355,7 @@ function renderEconomyChart(){
   const container = document.getElementById("economyChart");
   if(!container) return;
   const summary = document.getElementById("economySummary");
-  const range = getChartWeekRange();
+  const range = getChartWeekRange("economy");
   const weekly = range.map(k => economyOf(tripsOfWeeks([k])));
   // 4-week rolling value, combining the runs of each week and the 3 before it
   const rolling = range.map(k => economyOf(tripsOfWeeks([0,1,2,3].map(i => addDays(k, -7*i)))));
@@ -2413,6 +2434,22 @@ function renderEconomyChart(){
   });
 }
 
+function renderChartOwnSelects(){
+  const active = document.querySelector("#chartRangeSeg .active");
+  const topLabel = active ? active.textContent : "custom";
+  document.querySelectorAll(".chart-own-range").forEach(sel => {
+    const own = chartOwnRanges[sel.dataset.chart] || "";
+    sel.innerHTML = `<option value="">Top (${topLabel})</option>` +
+      CHART_OWN_OPTIONS.map(([v, l]) => `<option value="${v}"${v === own ? " selected" : ""}>${l}</option>`).join("");
+    sel.value = own;
+    sel.classList.toggle("own", !!own);
+  });
+}
+document.querySelectorAll(".chart-own-range").forEach(sel => sel.addEventListener("change", () => {
+  if(sel.value) chartOwnRanges[sel.dataset.chart] = sel.value; else delete chartOwnRanges[sel.dataset.chart];
+  try{ localStorage.setItem(CHART_OWN_KEY, JSON.stringify(chartOwnRanges)); }catch(e){}
+  renderCharts();
+}));
 function renderCharts(){
   hideChartTooltip();
   renderWeeklyChart();
@@ -2422,6 +2459,7 @@ function renderCharts(){
   renderVo2Chart();
   renderRhrChart();
   renderChartRangeControls();
+  renderChartOwnSelects();
 }
 
 // Range buttons on the Charts page: last N weeks / months / years (N adjustable), or all.
@@ -3456,7 +3494,7 @@ function renderDailyChart(cfg){
   const container = document.getElementById(cfg.chart);
   if(!container) return;
   const summary = document.getElementById(cfg.summary);
-  const range = getChartWeekRange();
+  const range = getChartWeekRange(cfg.chart);
   const entries = dailyEntries(cfg.key);
   const weekly = range.map(k => {
     const end = addDays(k, 6);
@@ -3488,7 +3526,9 @@ function renderDailyChart(cfg){
   const lineColor = cssVar(cfg.color);
   const textColor = cssVar("--muted");
   const lineD = idx.map((i, j) => `${j ? "L" : "M"}${xAt(i).toFixed(1)},${yAt(weekly[i].v).toFixed(1)}`).join(" ");
-  const dots = idx.map(i => `<circle cx="${xAt(i).toFixed(1)}" cy="${yAt(weekly[i].v).toFixed(1)}" r="${range.length > 30 ? 2.5 : 3.5}" fill="${lineColor}"></circle>`).join("");
+  // Long ranges: just the line (dots only where a week stands alone).
+  const dots = idx.filter((i, j) => range.length <= 52 || !(idx[j-1] === i-1 || idx[j+1] === i+1))
+    .map(i => `<circle cx="${xAt(i).toFixed(1)}" cy="${yAt(weekly[i].v).toFixed(1)}" r="${range.length > 30 ? 2.5 : 3.5}" fill="${lineColor}"></circle>`).join("");
   const maxLabels = Math.max(2, Math.floor(plotW / 34));
   const labelEvery = Math.max(1, Math.ceil(range.length / maxLabels));
   let labels = "";
