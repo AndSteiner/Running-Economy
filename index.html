@@ -252,6 +252,10 @@
   .hero-stats{gap:16px;}
   .hero-stats .kv .value{font-size:clamp(1.1rem, 5.2vw, 1.3rem);white-space:nowrap;}
   .hero-tiles .value{white-space:nowrap;}
+  .hero-tiles .tile[hidden]{display:none;}
+  @media(max-width:360px){ #weekChangeNote{display:block;margin-top:1px;} }
+  /* A third tile (weight) takes the whole row. */
+  .hero-tiles .tile:nth-child(3){grid-column:1/-1;}
   .hero-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px;}
   .hero-tiles .tile{background:var(--surface-2);border-radius:var(--radius-sm);padding:10px 12px;min-width:0;}
   .hero-tiles .label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
@@ -662,6 +666,7 @@
         <div class="hero-tiles">
           <div class="kv tile"><div class="label">Change</div><div class="value"><span id="weekChange">–</span> <span class="sub-of" id="weekChangeNote"></span></div></div>
           <div class="kv tile"><div class="label">Time</div><div class="value" id="totalTime">–</div></div>
+          <div class="kv tile" id="weightTile" hidden><div class="label">Weight</div><div class="value"><span id="weightNow">–</span> <span class="sub-of" id="weightNote"></span></div></div>
         </div>
         <p class="hint" id="goalNote"></p>
 
@@ -796,6 +801,17 @@
           <span><i class="dash" style="border-color:var(--accent-2);opacity:1"></i>4-week trend</span>
         </div>
         <p class="hint">Metres covered per heartbeat: higher means the same pace at a lower heart rate. Hills, heat and interval sessions lower it, so watch the trend rather than single weeks. Uses runs of 2 km or more with heart rate.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="titles">
+            <h2>Weight</h2>
+            <p class="sub" id="weightSummary"></p>
+          </div>
+        </div>
+        <div id="weightChart" class="chart-box"></div>
+        <p class="hint">From Garmin Connect through Home Assistant: the average weigh-in of each week. The app keeps every weigh-in it sees, so the history grows from here.</p>
       </div>
     </div>
   </section>
@@ -1274,7 +1290,7 @@
 // feature, PATCH for a fix or small tweak, MAJOR for a big rework. Put it in the
 // commit message too, e.g. "Week planner in Tools (2.1.0)". It is shown in
 // Settings, so it is easy to check whether a phone has loaded the latest version.
-const APP_VERSION = "2.1.0";
+const APP_VERSION = "2.2.0";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -1961,6 +1977,7 @@ function updateTripStats(){
   const frac = (goal !== null && goal > 0) ? Math.min(1, total/goal) : 0;
   const over = left !== null && left < 0;
   if(!document.getElementById("plannerCard")?.contains(document.activeElement)) renderPlanner();
+  renderWeightTile();
   if(viewedWeekStart === CURRENT_WEEK_START && goal !== null && goal > 0 && total >= goal - 0.005){
     maybeCelebrateWeek(total, goal);
   }
@@ -2372,6 +2389,7 @@ function renderCharts(){
   renderWeeklyChart();
   renderCumulativeChart();
   renderEconomyChart();
+  renderWeightChart();
   renderChartRangeControls();
 }
 
@@ -3105,6 +3123,125 @@ function findTwinRun(date, km, accept){
 const isGarminRun = a => /run/i.test(a.activityType || "");
 function localDateOf(iso){ return toDateStr(new Date(iso)); }
 
+/* ---------- Weight (Garmin Connect via Home Assistant) ----------
+   data.weights = {"YYYY-MM-DD": kg}. Home Assistant only keeps a short history, so
+   the app stores each weigh-in itself, and fills in older days from HA's long-term
+   statistics (only days where the value changed, to skip the flat in-between days). */
+async function recordGarminWeight(conn, states){
+  const ws = states.find(x => /garmin_connect_weight$/.test(x.entity_id));
+  if(!ws) return;
+  data.weights = data.weights || {};
+  const kg = parseFloat(ws.state);
+  if(isFinite(kg) && kg > 20 && kg < 400){
+    const when = (ws.attributes && ws.attributes.measurement_time) || ws.last_changed;
+    data.weights[localDateOf(when)] = Math.round(kg * 10) / 10;
+  }
+  try{
+    const res = await withTimeout(conn.sendMessagePromise({
+      type: "recorder/statistics_during_period",
+      start_time: new Date(Date.now() - 2*365*24*3600*1000).toISOString(),
+      statistic_ids: [ws.entity_id], period: "day", types: ["mean"]
+    }), 10000, "Home Assistant statistics");
+    let prev = null;
+    (res[ws.entity_id] || []).forEach(row => {
+      const v = Math.round(row.mean * 10) / 10;
+      if(!isFinite(v)) return;
+      const day = toDateStr(new Date(typeof row.start === "number" ? row.start : Date.parse(row.start)));
+      if(prev === null || Math.abs(v - prev) >= 0.05){ if(data.weights[day] == null) data.weights[day] = v; }
+      prev = v;
+    });
+  }catch(e){ /* statistics are a bonus */ }
+}
+function weightEntries(){
+  return Object.entries(data.weights || {}).filter(([d, v]) => isFinite(v)).sort((a, b) => a[0] < b[0] ? -1 : 1);
+}
+function latestWeight(){ const e = weightEntries(); return e.length ? {date: e[e.length-1][0], kg: e[e.length-1][1]} : null; }
+function weightNear(date){
+  // The last weigh-in on or before a date.
+  let best = null;
+  for(const [d, v] of weightEntries()){ if(d <= date) best = {date: d, kg: v}; else break; }
+  return best;
+}
+function formatKg(v, digits = 1){ return (Math.round(v * 10**digits) / 10**digits).toFixed(digits).replace(".", ","); }
+function renderWeightTile(){
+  const tile = document.getElementById("weightTile");
+  if(!tile) return;
+  const now = latestWeight();
+  tile.hidden = !now;
+  if(!now) return;
+  document.getElementById("weightNow").textContent = formatKg(now.kg) + " kg";
+  const then = weightNear(addDays(now.date, -28));
+  const note = document.getElementById("weightNote");
+  if(then && then.date !== now.date){
+    const d = now.kg - then.kg;
+    note.textContent = `${d > 0 ? "+" : d < 0 ? "−" : "±"}${formatKg(Math.abs(d))} kg in 4 weeks`;
+  }else{
+    note.textContent = now.date === toDateStr(new Date()) ? "today" : formatDayMonth(now.date);
+  }
+}
+function renderWeightChart(){
+  const container = document.getElementById("weightChart");
+  if(!container) return;
+  const summary = document.getElementById("weightSummary");
+  const range = getChartWeekRange();
+  const entries = weightEntries();
+  const weekly = range.map(k => {
+    const end = addDays(k, 6);
+    const vals = entries.filter(([d]) => d >= k && d <= end).map(e => e[1]);
+    return vals.length ? {kg: vals.reduce((a, b) => a + b, 0) / vals.length, n: vals.length} : null;
+  });
+  const idx = range.map((k, i) => i).filter(i => weekly[i]);
+  if(!idx.length){
+    container.innerHTML = `<div class="empty-state">No weigh-ins in this range yet. Weight comes from Garmin Connect through Home Assistant.</div>`;
+    summary.textContent = "";
+    return;
+  }
+  const first = weekly[idx[0]], last = weekly[idx[idx.length-1]];
+  const d = last.kg - first.kg;
+  summary.textContent = idx.length > 1
+    ? `${formatKg(last.kg)} kg · ${d > 0 ? "+" : d < 0 ? "−" : "±"}${formatKg(Math.abs(d))} kg over the range`
+    : `${formatKg(last.kg)} kg`;
+
+  const {W, H} = chartSize(container);
+  const padL = 40, padB = 26, padT = 10, padR = 10;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const vals = idx.map(i => weekly[i].kg);
+  const axis = yAxisRange(Math.min(...vals) - 0.5, Math.max(...vals) + 0.5, padL, padT, plotH, W, padR, 1);
+  const slot = plotW / range.length;
+  const xAt = i => padL + slot*i + slot/2;
+  const yAt = v => padT + plotH - ((v - axis.bottom)/(axis.top - axis.bottom))*plotH;
+  const lineColor = cssVar("--accent");
+  const textColor = cssVar("--muted");
+  const lineD = idx.map((i, j) => `${j ? "L" : "M"}${xAt(i).toFixed(1)},${yAt(weekly[i].kg).toFixed(1)}`).join(" ");
+  const dots = idx.map(i => `<circle cx="${xAt(i).toFixed(1)}" cy="${yAt(weekly[i].kg).toFixed(1)}" r="${range.length > 30 ? 2.5 : 3.5}" fill="${lineColor}"></circle>`).join("");
+  const maxLabels = Math.max(2, Math.floor(plotW / 34));
+  const labelEvery = Math.max(1, Math.ceil(range.length / maxLabels));
+  let labels = "";
+  range.forEach((k, i) => {
+    if((range.length - 1 - i) % labelEvery === 0)
+      labels += `<text x="${xAt(i).toFixed(1)}" y="${H-8}" text-anchor="middle" font-size="11" fill="${textColor}">${isoWeekNumber(k)}</text>`;
+  });
+  container.innerHTML = `
+    <svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="Weight per week">
+      ${axis.svg}
+      <path d="${lineD}" fill="none" stroke="${lineColor}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"></path>
+      ${dots}
+      <line class="chart-guide" x1="0" x2="0" y1="${padT}" y2="${padT + plotH}" stroke="${textColor}" stroke-opacity="0.5" stroke-dasharray="3 3" style="display:none"/>
+      <circle class="chart-marker" r="5" fill="${lineColor}" stroke="${cssVar("--surface")}" stroke-width="2" style="display:none"></circle>
+      ${labels}
+    </svg>`;
+  const svg = container.querySelector("svg");
+  const guide = svg.querySelector(".chart-guide"), marker = svg.querySelector(".chart-marker");
+  attachChartInteraction(svg, idx.length, j => xAt(idx[j]), j => {
+    const i = idx[j], w = weekly[i];
+    const x = xAt(i), y = yAt(w.kg);
+    guide.setAttribute("x1", x); guide.setAttribute("x2", x); guide.style.display = "";
+    marker.setAttribute("cx", x); marker.setAttribute("cy", y); marker.style.display = "";
+    return {x, y, html: `<b>Week ${isoWeekNumber(range[i])}</b> <span class="muted">${formatWeekRange(range[i])}</span><br>` +
+      `<b>${formatKg(w.kg)} kg</b> <span class="muted">· ${w.n} weigh-in${w.n === 1 ? "" : "s"}</span>`};
+  });
+}
+
 let garminSyncStartedAt = 0;
 function syncGarminRuns(){
   if(garminSyncInProgress && Date.now() - garminSyncStartedAt < SYNC_STUCK_MS) return garminSyncInProgress;
@@ -3123,6 +3260,7 @@ async function doGarminSync(){
   try{
     const conn = await withTimeout(haConnect(), 30000, "Home Assistant");
     const states = await withTimeout(conn.sendMessagePromise({type: "get_states"}), 30000, "Home Assistant");
+    try{ await recordGarminWeight(conn, states); }catch(e){ /* weight is a bonus */ }
     const sensor = states.find(x => /garmin_connect_last_activities$/.test(x.entity_id));
     if(!sensor) throw new Error("No Garmin Connect activities found in Home Assistant.");
     let activities = (sensor.attributes && sensor.attributes.last_activities) || [];
