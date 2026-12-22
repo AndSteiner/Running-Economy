@@ -813,6 +813,28 @@
         <div id="weightChart" class="chart-box"></div>
         <p class="hint">From Garmin Connect through Home Assistant: the average weigh-in of each week. The app keeps every weigh-in it sees, so the history grows from here.</p>
       </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="titles">
+            <h2>VO2max</h2>
+            <p class="sub" id="vo2Summary"></p>
+          </div>
+        </div>
+        <div id="vo2Chart" class="chart-box"></div>
+        <p class="hint">Garmin's estimate of your aerobic fitness, as a weekly average. Higher is fitter; it moves slowly, so look at the trend over months.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="titles">
+            <h2>Resting heart rate</h2>
+            <p class="sub" id="rhrSummary"></p>
+          </div>
+        </div>
+        <div id="rhrChart" class="chart-box"></div>
+        <p class="hint">Weekly average of Garmin's daily resting heart rate. It drops as fitness grows; a few beats up for several days can mean tiredness, stress or a cold coming.</p>
+      </div>
     </div>
   </section>
 
@@ -1114,10 +1136,10 @@
           <input type="file" id="garminCsvFile" accept=".csv,text/csv" style="display:none;">
         </div>
         <p class="hint" id="garminCsvStatus"></p>
-        <div class="field-label" style="margin-top:14px;">Older weight</div>
-        <p class="sub" style="margin:4px 0 0;">Either on connect.garmin.com (on a computer): Health Stats → Weight → year view → Export, one file per year. Or the full export (Account → Data management → Export your data), which arrives by email as a ZIP. Pick the CSV files or the ZIP here; several at once is fine.</p>
+        <div class="field-label" style="margin-top:14px;">Garmin export</div>
+        <p class="sub" style="margin:4px 0 0;">Request your data at garmin.com/account/datamanagement/exportdata; it arrives by email as a ZIP. Pick the ZIP here, and the app takes your runs (adding any that are missing and filling in heart rate), weight, VO2max and resting heart rate. A weight CSV from Health Stats → Weight also works. Things already in the app are kept, so importing again is safe.</p>
         <div class="actions-row">
-          <button class="btn secondary small" id="weightImportBtn">Import weight</button>
+          <button class="btn secondary small" id="weightImportBtn">Import Garmin export</button>
           <input type="file" id="weightImportFile" accept=".csv,.json,.zip,text/csv,application/json,application/zip" multiple style="display:none;">
         </div>
         <p class="hint" id="weightImportStatus"></p>
@@ -1297,7 +1319,7 @@
 // feature, PATCH for a fix or small tweak, MAJOR for a big rework. Put it in the
 // commit message too, e.g. "Week planner in Tools (2.1.0)". It is shown in
 // Settings, so it is easy to check whether a phone has loaded the latest version.
-const APP_VERSION = "2.3.0";
+const APP_VERSION = "2.4.0";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -2397,6 +2419,8 @@ function renderCharts(){
   renderCumulativeChart();
   renderEconomyChart();
   renderWeightChart();
+  renderVo2Chart();
+  renderRhrChart();
   renderChartRangeControls();
 }
 
@@ -3134,31 +3158,40 @@ function localDateOf(iso){ return toDateStr(new Date(iso)); }
    data.weights = {"YYYY-MM-DD": kg}. Home Assistant only keeps a short history, so
    the app stores each weigh-in itself, and fills in older days from HA's long-term
    statistics (only days where the value changed, to skip the flat in-between days). */
-async function recordGarminWeight(conn, states){
-  const ws = states.find(x => /garmin_connect_weight$/.test(x.entity_id));
-  if(!ws) return;
-  data.weights = data.weights || {};
-  const kg = parseFloat(ws.state);
-  if(isFinite(kg) && kg > 20 && kg < 400){
-    const when = (ws.attributes && ws.attributes.measurement_time) || ws.last_changed;
-    data.weights[localDateOf(when)] = Math.round(kg * 10) / 10;
+const DAILY_METRICS = {
+  weight: {key: "weights",   sensor: /garmin_connect_weight$/,             min: 20, max: 400, digits: 1, onlyChanges: true},
+  vo2:    {key: "vo2max",    sensor: /garmin_connect_vo2_max$/,            min: 20, max: 95,  digits: 1, onlyChanges: true},
+  rhr:    {key: "restingHr", sensor: /garmin_connect_resting_heart_rate$/, min: 25, max: 120, digits: 0, onlyChanges: false},
+};
+function roundTo(v, digits){ const f = 10 ** digits; return Math.round(v * f) / f; }
+async function recordGarminDaily(conn, states){
+  for(const m of Object.values(DAILY_METRICS)){
+    const ent = states.find(x => m.sensor.test(x.entity_id));
+    if(!ent) continue;
+    const store = data[m.key] = data[m.key] || {};
+    const v = parseFloat(ent.state);
+    if(isFinite(v) && v >= m.min && v <= m.max){
+      const when = (ent.attributes && ent.attributes.measurement_time) || ent.last_changed;
+      store[localDateOf(when)] = roundTo(v, m.digits);
+    }
+    try{
+      const res = await withTimeout(conn.sendMessagePromise({
+        type: "recorder/statistics_during_period",
+        start_time: new Date(Date.now() - 2*365*24*3600*1000).toISOString(),
+        statistic_ids: [ent.entity_id], period: "day", types: ["mean"]
+      }), 10000, "Home Assistant statistics");
+      let prev = null;
+      (res[ent.entity_id] || []).forEach(row => {
+        const val = roundTo(row.mean, m.digits);
+        if(!isFinite(val) || val < m.min || val > m.max) return;
+        const day = toDateStr(new Date(typeof row.start === "number" ? row.start : Date.parse(row.start)));
+        if(!m.onlyChanges || prev === null || Math.abs(val - prev) >= 0.05){ if(store[day] == null) store[day] = val; }
+        prev = val;
+      });
+    }catch(e){ /* statistics are a bonus */ }
   }
-  try{
-    const res = await withTimeout(conn.sendMessagePromise({
-      type: "recorder/statistics_during_period",
-      start_time: new Date(Date.now() - 2*365*24*3600*1000).toISOString(),
-      statistic_ids: [ws.entity_id], period: "day", types: ["mean"]
-    }), 10000, "Home Assistant statistics");
-    let prev = null;
-    (res[ws.entity_id] || []).forEach(row => {
-      const v = Math.round(row.mean * 10) / 10;
-      if(!isFinite(v)) return;
-      const day = toDateStr(new Date(typeof row.start === "number" ? row.start : Date.parse(row.start)));
-      if(prev === null || Math.abs(v - prev) >= 0.05){ if(data.weights[day] == null) data.weights[day] = v; }
-      prev = v;
-    });
-  }catch(e){ /* statistics are a bonus */ }
 }
+
 /* Weight import: Garmin's weight CSV (one per year, with the date and the weigh-in on
    separate lines, in the language of the account), the full account export (ZIP with
    JSON), or a plain table with a date and a weight column. Days already known are kept. */
@@ -3220,24 +3253,69 @@ function parseWeightCsv(text){
   }
   return found;
 }
-function parseWeightJson(obj){
-  const found = {};
-  const dateOf = o => {
-    const md = o.metaData || o.metadata || {};
-    const c = o.calendarDate || o.date || o.summaryDate || md.calendarDate;
-    if(c){ const d = weightParseDate(typeof c === "object" ? (c.date || "") : String(c)); if(d) return d; }
-    const ts = o.timestampGMT ?? o.timestamp ?? o.sampleTime ?? o.samplePk ?? md.timestampGMT;
-    if(ts != null){ const t = typeof ts === "number" ? ts : Date.parse(ts); if(isFinite(t) && t > 6e11) return toDateStr(new Date(t)); }
-    return null;
+// Walks any JSON from Garmin's account export and collects weigh-ins, VO2max,
+// resting heart rate and running activities. Garmin's field names differ between
+// files, so this looks for the known names anywhere in the structure.
+function exportDateOf(o){
+  const md = o.metaData || o.metadata || {};
+  const c = o.calendarDate || o.summaryDate || o.date || md.calendarDate;
+  if(c){ const d = weightParseDate(typeof c === "object" ? (c.date || "") : String(c)); if(d) return d; }
+  const ts = o.timestampGMT ?? o.timestamp ?? o.sampleTime ?? o.samplePk ?? md.timestampGMT;
+  if(ts != null){ const t = typeof ts === "number" ? ts : Date.parse(ts); if(isFinite(t) && t > 6e11) return toDateStr(new Date(t)); }
+  return null;
+}
+function exportRunOf(o){
+  const type = [o.activityType, o.activityType && o.activityType.typeKey, o.sportType, o.activityTypeDTO && o.activityTypeDTO.typeKey]
+    .filter(x => typeof x === "string").join(" ");
+  if(!/run/i.test(type) || o.distance == null) return null;
+  const dist = +o.distance, dur = +(o.movingDuration || o.duration || o.elapsedDuration || 0);
+  if(!(dist > 0) || !(dur > 0)) return null;
+  // The export uses centimetres and milliseconds; the API uses metres and seconds.
+  let best = null;
+  for(const [dd, td] of [[100, 1000], [1, 1], [100, 1], [1, 1000]]){
+    const km = dist / dd / 1000, sec = dur / td;
+    const pace = sec / 60 / km;
+    if(km > 0.2 && km < 400 && pace >= 2.5 && pace <= 20){ best = {km, sec, dd, td}; break; }
+  }
+  if(!best) return null;
+  // Local start: startTimeLocal is local wall time (as ms or a string).
+  let date = null;
+  const loc = o.startTimeLocal ?? o.beginTimestamp ?? o.startTimeGmt ?? o.startTimeGMT;
+  if(typeof loc === "number") date = (o.startTimeLocal != null ? new Date(loc).toISOString() : toDateStr(new Date(loc))).slice(0, 10);
+  else if(typeof loc === "string") date = weightParseDate(loc.slice(0, 10)) || localDateOf(loc);
+  if(!date) return null;
+  const num = v => typeof v === "number" && v > 0 ? v : null;
+  const elapsed = num(o.elapsedDuration), elev = num(o.elevationGain);
+  return {
+    id: o.activityId ?? null, date, km: best.km, seconds: Math.round(best.sec),
+    name: o.name || o.activityName || null,
+    elapsed: elapsed ? Math.round(elapsed / best.td) : null,
+    elev: elev != null ? Math.round(elev / best.dd * 10) / 10 : null,
+    hr: num(o.avgHr ?? o.averageHR ?? o.averageHr), maxHr: num(o.maxHr ?? o.maxHR)
   };
+}
+function parseGarminExportJson(obj, found){
+  found = found || {weights: {}, vo2max: {}, restingHr: {}, runs: []};
+  const put = (store, d, v, lo, hi, digits) => { if(d && isFinite(v) && v >= lo && v <= hi && store[d] == null) store[d] = roundTo(v, digits); };
   (function walk(o, parentDate){
     if(Array.isArray(o)){ o.forEach(x => walk(x, parentDate)); return; }
     if(!o || typeof o !== "object") return;
-    const d = dateOf(o) || parentDate;
+    const d = exportDateOf(o) || parentDate;
+    const run = o.activityId != null ? exportRunOf(o) : null;
+    if(run){ found.runs.push(run); }
     const w = o.weight ?? (o.metaData && o.metaData.weight);
-    if(typeof w === "number" && w > 0){
-      const kg = w > 1000 ? w / 1000 : w;     // Garmin stores grams
-      if(d && kg > 20 && kg < 400 && found[d] == null) found[d] = Math.round(kg * 10) / 10;
+    if(typeof w === "number" && w > 0) put(found.weights, d, w > 1000 ? w / 1000 : w, 20, 400, 1);   // grams
+    for(const k in o){
+      const v = o[k];
+      if(typeof v !== "number") continue;
+      if(/^v[o0]2max(precise)?value$|^vo2max$/i.test(k)){
+        const sport = String(o.sport || o.sportType || "");
+        if(!/cycl/i.test(sport)) put(found.vo2max, run ? run.date : d, v, 20, 95, 1);
+      }else if(/^maxmet$/i.test(k) && !/cycl/i.test(String(o.sport || ""))){
+        put(found.vo2max, d, v < 25 ? v * 3.5 : v, 20, 95, 1);
+      }else if(/^(currentday)?restingheartrate(value)?$/i.test(k) && !run){
+        put(found.restingHr, d, v, 25, 120, 0);
+      }
     }
     for(const k in o) if(o[k] && typeof o[k] === "object") walk(o[k], d);
   })(obj, null);
@@ -3252,26 +3330,43 @@ function loadJsZip(){
     document.head.appendChild(sc);
   });
 }
-async function weightsFromFile(file){
-  const name = file.name.toLowerCase();
-  if(name.endsWith(".zip")){
-    const JSZip = await loadJsZip();
-    const zip = await JSZip.loadAsync(file);
-    const all = {};
-    const entries = Object.values(zip.files).filter(f => !f.dir && /\.(json|csv)$/i.test(f.name) && /(weight|biometric|bodycomp|body_comp|wellness|user)/i.test(f.name));
-    for(const f of entries){
-      const text = await f.async("string");
-      let part = {};
-      if(/\.json$/i.test(f.name)){ try{ part = parseWeightJson(JSON.parse(text)); }catch(e){} }
-      else part = parseWeightCsv(text);
-      for(const d in part) if(all[d] == null) all[d] = part[d];
+async function garminExportFromFiles(files, onProgress){
+  const found = {weights: {}, vo2max: {}, restingHr: {}, runs: []};
+  const addCsv = text => { const part = parseWeightCsv(text); for(const d in part) if(found.weights[d] == null) found.weights[d] = part[d]; };
+  for(const file of files){
+    const name = file.name.toLowerCase();
+    if(name.endsWith(".zip")){
+      const JSZip = await loadJsZip();
+      onProgress && onProgress("Opening the ZIP…");
+      const zip = await JSZip.loadAsync(file);
+      // Only the files that hold what the app uses; the export is mostly other things.
+      const entries = Object.values(zip.files).filter(f => !f.dir && /\.(json|csv)$/i.test(f.name) &&
+        /(weight|biometric|bodycomp|body_comp|summarizedactivit|maxmet|vo2|uds|wellness|heartrate|restinghr|user)/i.test(f.name));
+      let n = 0;
+      for(const f of entries){
+        onProgress && onProgress(`Reading ${++n} of ${entries.length} files…`);
+        const text = await f.async("string");
+        if(/\.json$/i.test(f.name)){ try{ parseGarminExportJson(JSON.parse(text), found); }catch(e){} }
+        else addCsv(text);
+      }
+      continue;
     }
-    return all;
+    const text = await file.text();
+    if(name.endsWith(".json") || /^\s*[\[{]/.test(text)){ try{ parseGarminExportJson(JSON.parse(text), found); }catch(e){} }
+    else addCsv(text);
   }
-  const text = await file.text();
-  if(name.endsWith(".json") || /^\s*[\[{]/.test(text)){ try{ return parseWeightJson(JSON.parse(text)); }catch(e){ return {}; } }
-  return parseWeightCsv(text);
+  // The same activity can sit in several files.
+  const ids = new Set();
+  found.runs = found.runs.filter(r => r.id == null || (!ids.has(String(r.id)) && ids.add(String(r.id))));
+  return found;
 }
+function mergeDaily(key, incoming){
+  const store = data[key] = data[key] || {};
+  let added = 0;
+  for(const [d, v] of Object.entries(incoming)) if(store[d] == null){ store[d] = v; added++; }
+  return added;
+}
+const dayCount = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
 document.getElementById("weightImportBtn").addEventListener("click", () => document.getElementById("weightImportFile").click());
 document.getElementById("weightImportFile").addEventListener("change", async e => {
   const files = [...e.target.files];
@@ -3280,30 +3375,58 @@ document.getElementById("weightImportFile").addEventListener("change", async e =
   const status = document.getElementById("weightImportStatus");
   status.textContent = "Reading…";
   try{
-    data.weights = data.weights || {};
-    let added = 0, seen = 0, first = null, last = null;
-    for(const f of files){
-      const found = await weightsFromFile(f);
-      for(const [d, kg] of Object.entries(found)){
-        seen++;
-        if(data.weights[d] == null){ data.weights[d] = kg; added++; }
-        if(!first || d < first) first = d;
-        if(!last || d > last) last = d;
+    const found = await garminExportFromFiles(files, msg => status.textContent = msg);
+    // Runs: link to ones already here (and fill in a missing heart rate), add the rest.
+    data.garmin = data.garmin || {importedIds: []};
+    data.garmin.importedIds = data.garmin.importedIds || [];
+    const known = new Set(data.garmin.importedIds.map(String));
+    const fresh = [];
+    let linked = 0, hrFilled = 0;
+    found.runs.sort((a, b) => a.date < b.date ? -1 : 1).forEach(r => {
+      const twin = (r.id != null && Object.values(data.tripsByWeek).flatMap(w => w.trips).find(t => t && t.garminId != null && String(t.garminId) === String(r.id)))
+        || findTwinRun(r.date, r.km, () => true);
+      if(twin){
+        if(twin.garminId == null && r.id != null) twin.garminId = r.id;
+        if(twin.hr == null && r.hr){ twin.hr = r.hr; if(twin.maxHr == null) twin.maxHr = r.maxHr; hrFilled++; }
+        if(!twin.seconds && r.seconds) twin.seconds = r.seconds;
+        linked++;
+      }else if(r.id == null || !known.has(String(r.id))){
+        fresh.push(r);
       }
+    });
+    const summary = [];
+    let addRuns = fresh.length > 0;
+    if(fresh.length){
+      const span = `${formatDayMonth(fresh[0].date, true)} – ${formatDayMonth(fresh[fresh.length-1].date, true)}`;
+      addRuns = confirm(`${found.runs.length} runs in the export: ${fresh.length} not in the app yet (${span}).\n\nAdd the ${fresh.length} missing run${fresh.length === 1 ? "" : "s"}?`);
     }
-    if(!seen){ status.textContent = "No weigh-ins found in the file. Is it Garmin's weight export?"; return; }
+    if(addRuns){
+      fresh.forEach(r => {
+        ensureWeek(toMonday(r.date)).trips.push({value: r.km.toFixed(2), date: r.date, seconds: r.seconds, garminId: r.id, gear: null,
+          name: r.name, type: "Run", elapsed: r.elapsed, elev: r.elev, hr: r.hr, maxHr: r.maxHr, source: "garmin-export"});
+        if(r.id != null) data.garmin.importedIds.push(r.id);
+      });
+      Object.values(data.tripsByWeek).forEach(w => w.trips.sort((x, y) => (tripDate(x) || "").localeCompare(tripDate(y) || "")));
+    }
+    if(found.runs.length) summary.push(`Runs: ${addRuns ? fresh.length : 0} added, ${linked} already here` + (hrFilled ? ` (${hrFilled} got heart rate)` : "") + ".");
+    const w = mergeDaily("weights", found.weights), v = mergeDaily("vo2max", found.vo2max), h = mergeDaily("restingHr", found.restingHr);
+    const total = o => Object.keys(o).length;
+    if(total(found.weights)) summary.push(`Weight: ${dayCount(w, "new day")} (${total(found.weights)} in the file).`);
+    if(total(found.vo2max)) summary.push(`VO2max: ${dayCount(v, "new day")}.`);
+    if(total(found.restingHr)) summary.push(`Resting HR: ${dayCount(h, "new day")}.`);
+    if(!summary.length){ status.textContent = "Nothing the app uses was found in the file. Is it Garmin's export?"; return; }
     saveData();
     renderAll();
-    status.textContent = `${added} new weigh-in day${added === 1 ? "" : "s"} imported (${formatDayMonth(first, true)} – ${formatDayMonth(last, true)})` +
-      (seen > added ? `, ${seen - added} already known.` : ".");
+    status.textContent = summary.join(" ");
   }catch(err){
     status.textContent = "Import failed: " + err.message;
   }
 });
 
-function weightEntries(){
-  return Object.entries(data.weights || {}).filter(([d, v]) => isFinite(v)).sort((a, b) => a[0] < b[0] ? -1 : 1);
+function dailyEntries(key){
+  return Object.entries(data[key] || {}).filter(([d, v]) => isFinite(v)).sort((a, b) => a[0] < b[0] ? -1 : 1);
 }
+function weightEntries(){ return dailyEntries("weights"); }
 function latestWeight(){ const e = weightEntries(); return e.length ? {date: e[e.length-1][0], kg: e[e.length-1][1]} : null; }
 function weightNear(date){
   // The last weigh-in on or before a date.
@@ -3328,41 +3451,44 @@ function renderWeightTile(){
     note.textContent = now.date === toDateStr(new Date()) ? "today" : formatDayMonth(now.date);
   }
 }
-function renderWeightChart(){
-  const container = document.getElementById("weightChart");
+// A weekly line chart for a daily value (weight, VO2max, resting HR): the mean of each week.
+function renderDailyChart(cfg){
+  const container = document.getElementById(cfg.chart);
   if(!container) return;
-  const summary = document.getElementById("weightSummary");
+  const summary = document.getElementById(cfg.summary);
   const range = getChartWeekRange();
-  const entries = weightEntries();
+  const entries = dailyEntries(cfg.key);
   const weekly = range.map(k => {
     const end = addDays(k, 6);
     const vals = entries.filter(([d]) => d >= k && d <= end).map(e => e[1]);
-    return vals.length ? {kg: vals.reduce((a, b) => a + b, 0) / vals.length, n: vals.length} : null;
+    return vals.length ? {v: vals.reduce((a, b) => a + b, 0) / vals.length, n: vals.length} : null;
   });
   const idx = range.map((k, i) => i).filter(i => weekly[i]);
   if(!idx.length){
-    container.innerHTML = `<div class="empty-state">No weigh-ins in this range yet. Weight comes from Garmin Connect through Home Assistant.</div>`;
+    container.innerHTML = `<div class="empty-state">${cfg.empty}</div>`;
     summary.textContent = "";
     return;
   }
+  const fmtN = v => formatKg(v, cfg.digits);
+  const fmt = v => fmtN(v) + (cfg.unit ? " " + cfg.unit : "");
   const first = weekly[idx[0]], last = weekly[idx[idx.length-1]];
-  const d = last.kg - first.kg;
+  const d = last.v - first.v;
   summary.textContent = idx.length > 1
-    ? `${formatKg(last.kg)} kg · ${d > 0 ? "+" : d < 0 ? "−" : "±"}${formatKg(Math.abs(d))} kg over the range`
-    : `${formatKg(last.kg)} kg`;
+    ? `${fmt(last.v)} · ${d > 0 ? "+" : d < 0 ? "−" : "±"}${fmt(Math.abs(d))} over the range`
+    : fmt(last.v);
 
   const {W, H} = chartSize(container);
   const padL = 40, padB = 26, padT = 10, padR = 10;
   const plotW = W - padL - padR, plotH = H - padT - padB;
-  const vals = idx.map(i => weekly[i].kg);
-  const axis = yAxisRange(Math.min(...vals) - 0.5, Math.max(...vals) + 0.5, padL, padT, plotH, W, padR, 1);
+  const vals = idx.map(i => weekly[i].v);
+  const axis = yAxisRange(Math.min(...vals) - cfg.pad, Math.max(...vals) + cfg.pad, padL, padT, plotH, W, padR, cfg.axisDigits);
   const slot = plotW / range.length;
   const xAt = i => padL + slot*i + slot/2;
   const yAt = v => padT + plotH - ((v - axis.bottom)/(axis.top - axis.bottom))*plotH;
-  const lineColor = cssVar("--accent");
+  const lineColor = cssVar(cfg.color);
   const textColor = cssVar("--muted");
-  const lineD = idx.map((i, j) => `${j ? "L" : "M"}${xAt(i).toFixed(1)},${yAt(weekly[i].kg).toFixed(1)}`).join(" ");
-  const dots = idx.map(i => `<circle cx="${xAt(i).toFixed(1)}" cy="${yAt(weekly[i].kg).toFixed(1)}" r="${range.length > 30 ? 2.5 : 3.5}" fill="${lineColor}"></circle>`).join("");
+  const lineD = idx.map((i, j) => `${j ? "L" : "M"}${xAt(i).toFixed(1)},${yAt(weekly[i].v).toFixed(1)}`).join(" ");
+  const dots = idx.map(i => `<circle cx="${xAt(i).toFixed(1)}" cy="${yAt(weekly[i].v).toFixed(1)}" r="${range.length > 30 ? 2.5 : 3.5}" fill="${lineColor}"></circle>`).join("");
   const maxLabels = Math.max(2, Math.floor(plotW / 34));
   const labelEvery = Math.max(1, Math.ceil(range.length / maxLabels));
   let labels = "";
@@ -3371,7 +3497,7 @@ function renderWeightChart(){
       labels += `<text x="${xAt(i).toFixed(1)}" y="${H-8}" text-anchor="middle" font-size="11" fill="${textColor}">${isoWeekNumber(k)}</text>`;
   });
   container.innerHTML = `
-    <svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="Weight per week">
+    <svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="${cfg.title} per week">
       ${axis.svg}
       <path d="${lineD}" fill="none" stroke="${lineColor}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"></path>
       ${dots}
@@ -3383,12 +3509,24 @@ function renderWeightChart(){
   const guide = svg.querySelector(".chart-guide"), marker = svg.querySelector(".chart-marker");
   attachChartInteraction(svg, idx.length, j => xAt(idx[j]), j => {
     const i = idx[j], w = weekly[i];
-    const x = xAt(i), y = yAt(w.kg);
+    const x = xAt(i), y = yAt(w.v);
     guide.setAttribute("x1", x); guide.setAttribute("x2", x); guide.style.display = "";
     marker.setAttribute("cx", x); marker.setAttribute("cy", y); marker.style.display = "";
     return {x, y, html: `<b>Week ${isoWeekNumber(range[i])}</b> <span class="muted">${formatWeekRange(range[i])}</span><br>` +
-      `<b>${formatKg(w.kg)} kg</b> <span class="muted">· ${w.n} weigh-in${w.n === 1 ? "" : "s"}</span>`};
+      `<b>${fmt(w.v)}</b> <span class="muted">· ${w.n} ${cfg.per}${w.n === 1 ? "" : "s"}</span>`};
   });
+}
+function renderWeightChart(){
+  renderDailyChart({key: "weights", chart: "weightChart", summary: "weightSummary", title: "Weight", unit: "kg", digits: 1, axisDigits: 1, pad: 0.5,
+    color: "--accent", per: "weigh-in", empty: "No weigh-ins in this range yet. Weight comes from Garmin Connect through Home Assistant, or from a Garmin export (Settings)."});
+}
+function renderVo2Chart(){
+  renderDailyChart({key: "vo2max", chart: "vo2Chart", summary: "vo2Summary", title: "VO2max", unit: "", digits: 1, axisDigits: 0, pad: 0.5,
+    color: "--accent-2", per: "reading", empty: "No VO2max in this range yet. It comes from Garmin Connect through Home Assistant, or from a Garmin export (Settings)."});
+}
+function renderRhrChart(){
+  renderDailyChart({key: "restingHr", chart: "rhrChart", summary: "rhrSummary", title: "Resting heart rate", unit: "bpm", digits: 1, axisDigits: 0, pad: 1,
+    color: "--danger", per: "day", empty: "No resting heart rate in this range yet. It comes from Garmin Connect through Home Assistant, or from a Garmin export (Settings)."});
 }
 
 let garminSyncStartedAt = 0;
@@ -3409,7 +3547,7 @@ async function doGarminSync(){
   try{
     const conn = await withTimeout(haConnect(), 30000, "Home Assistant");
     const states = await withTimeout(conn.sendMessagePromise({type: "get_states"}), 30000, "Home Assistant");
-    try{ await recordGarminWeight(conn, states); }catch(e){ /* weight is a bonus */ }
+    try{ await recordGarminDaily(conn, states); }catch(e){ /* weight, VO2max, resting HR are a bonus */ }
     const sensor = states.find(x => /garmin_connect_last_activities$/.test(x.entity_id));
     if(!sensor) throw new Error("No Garmin Connect activities found in Home Assistant.");
     let activities = (sensor.attributes && sensor.attributes.last_activities) || [];
