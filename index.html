@@ -372,6 +372,24 @@
   .calc-field.calculated input{border-color:color-mix(in srgb, var(--accent) 55%, transparent);background:color-mix(in srgb, var(--accent) 9%, var(--surface-2));font-weight:650;}
   .calc-field input{font-size:18px;font-variant-numeric:tabular-nums;}
   .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:-4px;}
+  .plan-bar{position:relative;height:12px;border-radius:999px;background:var(--surface-3);overflow:visible;display:flex;margin:2px 0 14px;}
+  .plan-done{height:100%;background:var(--accent);border-radius:999px 0 0 999px;}
+  .plan-planned{height:100%;background:repeating-linear-gradient(135deg,var(--accent-2) 0 6px,color-mix(in srgb,var(--accent-2) 55%,transparent) 6px 12px);}
+  .plan-done:only-child,.plan-done[style*="100%"]{border-radius:999px;}
+  .plan-target{position:absolute;top:-4px;bottom:-4px;width:3px;border-radius:2px;background:var(--text);transform:translateX(-50%);}
+  .plan-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
+  .plan-stats .value{font-size:1.1rem;white-space:nowrap;}
+  .plan-verdict{margin:12px 0 4px;font-weight:600;font-size:.92rem;line-height:1.4;}
+  .plan-verdict.ok{color:var(--accent-2);} .plan-verdict.short{color:var(--muted);} .plan-verdict.over{color:var(--warn);}
+  .plan-list{display:flex;flex-direction:column;gap:8px;margin:12px 0;}
+  .plan-row{display:flex;align-items:center;gap:8px;}
+  .plan-row select,.plan-row input{height:42px;border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:.95rem;padding:0 10px;}
+  .plan-row select{flex:1;min-width:0;}
+  .plan-row input{width:88px;text-align:right;font-variant-numeric:tabular-nums;}
+  .plan-row .unit{color:var(--muted);font-size:.85rem;}
+  .plan-row .del{width:38px;height:42px;border:0;background:none;color:var(--muted);font-size:1.3rem;cursor:pointer;}
+  .plan-row.done{opacity:.55;}
+  .plan-row.done .tag{font-size:.78rem;color:var(--accent-2);font-weight:600;}
   .chip{min-height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);font-size:.82rem;font-weight:600;cursor:pointer;}
   .chip.active{background:color-mix(in srgb, var(--accent) 18%, transparent);border-color:transparent;color:var(--accent);}
   .calc-extra{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;}
@@ -782,6 +800,24 @@
   <!-- ================= TOOLS ================= -->
   <section class="page" data-page="2" data-key="tools" aria-label="Tools">
     <div class="wrap">
+      <div class="card" id="plannerCard">
+        <div class="card-head">
+          <div class="titles">
+            <h2>Week planner</h2>
+            <p class="sub">Plan the rest of this week's runs and see where you land against the target.</p>
+          </div>
+          <button class="link-btn" id="clearPlan">Clear</button>
+        </div>
+        <div class="plan-bar" aria-hidden="true"><div class="plan-done" id="planDoneBar"></div><div class="plan-planned" id="planPlannedBar"></div><div class="plan-target" id="planTargetMark"></div></div>
+        <div class="plan-stats">
+          <div class="kv"><div class="label">Done</div><div class="value" id="planDone">–</div></div>
+          <div class="kv"><div class="label">Planned</div><div class="value" id="planPlanned">–</div></div>
+          <div class="kv"><div class="label">Total</div><div class="value" id="planTotal">–</div></div>
+        </div>
+        <p class="plan-verdict" id="planVerdict"></p>
+        <div class="plan-list" id="planList"></div>
+        <button class="btn secondary small" id="addPlan" type="button">+ Add run</button>
+      </div>
       <div class="card">
         <div class="card-head">
           <div class="titles">
@@ -1232,7 +1268,7 @@
 <script>
 // Bump this with every change that is pushed. It is shown in Settings, so it
 // is easy to check whether a phone has actually loaded the latest version.
-const APP_VERSION = "2026-12-20.2";
+const APP_VERSION = "2026-12-22.1";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -1918,6 +1954,7 @@ function updateTripStats(){
   const left = goal !== null ? goal - total : null;
   const frac = (goal !== null && goal > 0) ? Math.min(1, total/goal) : 0;
   const over = left !== null && left < 0;
+  if(!document.getElementById("plannerCard")?.contains(document.activeElement)) renderPlanner();
   if(viewedWeekStart === CURRENT_WEEK_START && goal !== null && goal > 0 && total >= goal - 0.005){
     maybeCelebrateWeek(total, goal);
   }
@@ -5368,7 +5405,117 @@ window.addEventListener("offline", renderOnlineState);
 window.addEventListener("online", () => { renderOnlineState(); autoSyncIfDue(); });
 
 /* ---------- init ---------- */
+/* ---------- Week planner (Tools) ----------
+   Planned runs for the current week live in data.plans[weekMonday] = [{day, km}],
+   so they sync with the rest of the data. A plan for a day that already has a logged
+   run, or for a day that has passed, no longer counts (the real run replaces it). */
+function planTodayStr(){ return toDateStr(new Date()); }
+function weekPlans(){
+  data.plans = data.plans || {};
+  // Drop plans from earlier weeks.
+  for(const k of Object.keys(data.plans)) if(k < CURRENT_WEEK_START) delete data.plans[k];
+  return (data.plans[CURRENT_WEEK_START] = data.plans[CURRENT_WEEK_START] || []);
+}
+function planDays(){
+  const today = planTodayStr(), out = [];
+  for(let i = 0; i < 7; i++){ const d = addDays(CURRENT_WEEK_START, i); if(d >= today) out.push(d); }
+  return out;
+}
+function renderPlanner(){
+  const card = document.getElementById("plannerCard");
+  if(!card) return;
+  const week = (data.tripsByWeek || {})[CURRENT_WEEK_START] || {trips: []};
+  const done = week.trips.reduce((s, t) => s + (parseDecimal(tripValue(t)) || 0), 0);
+  const ranDays = new Set(week.trips.map(t => t.date));
+  const today = planTodayStr();
+  const plans = weekPlans();
+  const goal = computedGoalFor(CURRENT_WEEK_START);
+  const base = baselineFor(CURRENT_WEEK_START);
+  let planned = 0;
+  const list = document.getElementById("planList");
+  list.innerHTML = "";
+  const days = planDays();
+  plans.forEach((pl, i) => {
+    const past = pl.day < today, ran = ranDays.has(pl.day) && pl.day <= today;
+    const counts = !past && !ran;
+    const km = parseDecimal(String(pl.km ?? "")) || 0;
+    if(counts) planned += km;
+    const row = document.createElement("div");
+    row.className = "plan-row" + (counts ? "" : " done");
+    const opts = (days.includes(pl.day) ? days : [pl.day, ...days])
+      .map(d => `<option value="${d}"${d === pl.day ? " selected" : ""}>${d === today ? "Today" : weekdayName(d)} ${formatDayMonth(d)}</option>`).join("");
+    row.innerHTML = `<select aria-label="Day">${opts}</select>
+      <input type="text" inputmode="decimal" placeholder="km" aria-label="Planned km" value="${pl.km ?? ""}">
+      <span class="unit">${counts ? "km" : `<span class="tag">${ran ? "run ✓" : "passed"}</span>`}</span>
+      <button type="button" class="del" aria-label="Remove">×</button>`;
+    row.querySelector("select").addEventListener("change", e => { pl.day = e.target.value; saveData(); renderPlanner(); });
+    const inp = row.querySelector("input");
+    inp.addEventListener("input", () => { pl.km = inp.value.trim(); saveData(); renderPlannerSummary(); });
+    inp.addEventListener("change", () => renderPlanner());
+    row.querySelector(".del").addEventListener("click", () => { plans.splice(i, 1); saveData(); renderPlanner(); });
+    list.appendChild(row);
+  });
+  document.getElementById("addPlan").disabled = !days.length;
+  renderPlannerSummary();
+}
+function renderPlannerSummary(){
+  const week = (data.tripsByWeek || {})[CURRENT_WEEK_START] || {trips: []};
+  const done = week.trips.reduce((s, t) => s + (parseDecimal(tripValue(t)) || 0), 0);
+  const ranDays = new Set(week.trips.map(t => t.date));
+  const today = planTodayStr();
+  const planned = weekPlans().filter(pl => pl.day >= today && !(ranDays.has(pl.day) && pl.day <= today))
+    .reduce((s, pl) => s + (parseDecimal(String(pl.km ?? "")) || 0), 0);
+  const total = done + planned;
+  const goal = computedGoalFor(CURRENT_WEEK_START);
+  const base = baselineFor(CURRENT_WEEK_START);
+  document.getElementById("planDone").textContent = formatKm(done, 2) + " km";
+  document.getElementById("planPlanned").textContent = formatKm(planned, 2) + " km";
+  document.getElementById("planTotal").textContent = formatKm(total, 2) + " km";
+  const scale = Math.max(total, goal || 0, 0.001) * 1.08;
+  document.getElementById("planDoneBar").style.width = (done / scale * 100) + "%";
+  document.getElementById("planPlannedBar").style.width = (planned / scale * 100) + "%";
+  const mark = document.getElementById("planTargetMark");
+  mark.style.display = goal ? "" : "none";
+  if(goal) mark.style.left = (goal / scale * 100) + "%";
+  const v = document.getElementById("planVerdict");
+  if(!goal){ v.className = "plan-verdict short"; v.textContent = "No target yet: log a few weeks first."; return; }
+  const diff = total - goal;
+  const pct = base ? weekChangePct(total, base) : null;
+  const pctTxt = pct === null ? "" : ` (${formatPct(pct)} on your baseline)`;
+  if(Math.abs(diff) < 0.005){
+    v.className = "plan-verdict ok"; v.textContent = `Spot on: you land exactly on the target of ${formatKm(goal, 2)} km${pctTxt}.`;
+  }else if(diff < 0){
+    v.className = "plan-verdict short"; v.textContent = `${formatKm(-diff, 2)} km short of the target of ${formatKm(goal, 2)} km${pctTxt}.`;
+  }else{
+    v.className = "plan-verdict over"; v.textContent = `${formatKm(diff, 2)} km over the +10% target of ${formatKm(goal, 2)} km${pctTxt}.`;
+  }
+}
+document.getElementById("addPlan").addEventListener("click", () => {
+  const days = planDays();
+  if(!days.length) return;
+  const plans = weekPlans();
+  const used = new Set(plans.map(p => p.day));
+  // Default to the first free day from tomorrow (today if it is the last day).
+  const day = days.find(d => d > planTodayStr() && !used.has(d)) || days.find(d => !used.has(d)) || days[days.length-1];
+  // Suggest what's still needed to hit the target.
+  const goal = computedGoalFor(CURRENT_WEEK_START);
+  plans.push({day, km: ""});
+  plans.sort((a, b) => a.day < b.day ? -1 : 1);
+  saveData();
+  renderPlanner();
+  const rows = document.querySelectorAll("#planList .plan-row");
+  const idx = plans.findIndex(p => p.day === day && p.km === "");
+  rows[idx]?.querySelector("input")?.focus();
+});
+document.getElementById("clearPlan").addEventListener("click", () => {
+  data.plans = data.plans || {};
+  data.plans[CURRENT_WEEK_START] = [];
+  saveData();
+  renderPlanner();
+});
+
 function renderAll(){
+  renderPlanner();
   renderLog();
   renderTrips();
   renderInsights();
