@@ -1369,7 +1369,7 @@
 // feature, PATCH for a fix or small tweak, MAJOR for a big rework. Put it in the
 // commit message too, e.g. "Week planner in Tools (2.1.0)". It is shown in
 // Settings, so it is easy to check whether a phone has loaded the latest version.
-const APP_VERSION = "2.6.1";
+const APP_VERSION = "2.6.2";
 const KM_PER_MILE = 1.609344;
 // Storage keys keep their original names so existing data survives the rename.
 const STORAGE_KEY = "lobeokonomi-data-v1";
@@ -2622,11 +2622,23 @@ function dailyDetails(key, range, cfg){
   const f = v => formatKg(v, cfg.digits), u = cfg.unit ? " " + cfg.unit : "";
   const first = e[0], last = e[e.length-1];
   const lo = e.reduce((a, b) => b[1] < a[1] ? b : a), hi = e.reduce((a, b) => b[1] > a[1] ? b : a);
-  const slope = slopePerWeek(e), perMonth = slope === null ? null : slope * 4.345;
+  // The trend is the recent direction (the last 8 weeks), not a straight line through the
+  // whole period, which hides a turn (down, then up, then down again).
+  const recentFrom = addDays(last[0], -56);
+  const recent = e.filter(([d]) => d >= recentFrom);
+  const useRecent = recent.length >= 3 && e[0][0] < recentFrom;
+  const slope = slopePerWeek(useRecent ? recent : e), perMonth = slope === null ? null : slope * 4.345;
   const flat = perMonth === null || Math.abs(perMonth) < (cfg.digits ? 0.1 : 0.5);
   const better = perMonth !== null && (cfg.goodDown ? perMonth < 0 : perMonth > 0);
-  const headSub = flat ? "Steady through the period" : `${signed(perMonth, v => formatKg(v, cfg.digits || 1))}${u} a month`;
+  const when = useRecent ? " over the last 8 weeks" : "";
+  const headSub = flat ? `Steady${when || " through the period"}` : `${signed(perMonth, v => formatKg(v, cfg.digits || 1))}${u} a month${when}`;
   const notes = [];
+  // Where you are against the period's high and low.
+  const step = cfg.digits ? 1 : 3;
+  if(hi[0] > lo[0] && hi[1] - last[1] >= step && hi[0] !== last[0])
+    notes.push(["info", `<b>${f(hi[1] - last[1])}${u} below</b> the high of ${f(hi[1])}${u} on ${shortDate(hi[0])}.`]);
+  else if(lo[0] > hi[0] && last[1] - lo[1] >= step && lo[0] !== last[0])
+    notes.push(["info", `<b>${f(last[1] - lo[1])}${u} above</b> the low of ${f(lo[1])}${u} on ${shortDate(lo[0])}.`]);
   cfg.notes && cfg.notes({e, f, u, perMonth, flat, better, notes});
   const stats = [
     statHtml("Change", signed(last[1] - first[1], f) + u, `since ${shortDate(first[0])}`),
@@ -2643,7 +2655,7 @@ const CHART_DETAILS = {
   economy: {title: "Running economy", build: economyDetails},
   weightChart: {title: "Weight", build: r => dailyDetails("weights", r, {name: "weigh-ins", unit: "kg", digits: 1, goodDown: true, countLabel: "Weigh-ins",
     notes: ({e, f, u, perMonth, flat, notes}) => {
-      if(!flat) notes.push(["info", `If the trend holds: about <b>${f(e[e.length-1][1] + perMonth / 4.345 * 8)}${u} in 8 weeks</b>.`]);
+      if(!flat && Math.abs(perMonth) <= 3) notes.push(["info", `If the recent trend holds: about <b>${f(e[e.length-1][1] + perMonth / 4.345 * 8)}${u} in 8 weeks</b>.`]);
       if(!flat && perMonth < -3) notes.push(["warn", `Over 3 kg a month is fast; it can cost energy for the running.`]);
     }})},
   vo2Chart: {title: "VO2max", build: r => dailyDetails("vo2max", r, {name: "VO2max", unit: "", digits: 1, countLabel: "Readings",
